@@ -2,10 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
-export const inject = ['sessions', 'appReady', 'appExit', 'webServer', 'connection', 'settings', 'sessionController', 'agents', 'llm', 'sessionPersistence'];
+export const inject = ['sessions', 'sessionData', 'appReady', 'appExit', 'webServer', 'connection', 'settings', 'sessionController', 'agents', 'llm', 'sessionPersistence'];
 
 export function apply(ctx) {
-  let session;
   let m3Abort, m3Approval, m3Agent, m3Turn;
   let releaseSecondReply;
   ctx.on('approval/request', (request, next) => request.callId === 'm3-installed-pending-full' ? new Promise(() => {}) : next(), { prepend: true });
@@ -69,13 +68,22 @@ export function apply(ctx) {
       } catch (error) { process.send?.({ type: 'installed-services-verified', error: String(error.stack ?? error) }); }
     } else if (message?.type === 'start-task') {
       const id = message.sessionId ?? 'host-install';
-      session = ctx.sessions.create(id, { meta: { cwd: id === 'host-install' ? '/test/安装验证' : '/test/第二会话' } });
-      sessions.set(id, session);
-      session.append('turn/start', { turn: 1 });
-    } else if (message?.type === 'finish-task' && (session = sessions.get(message.sessionId ?? 'host-install'))) {
+      const ready = ctx.sessionData.create(id, { cwd: id === 'host-install' ? '/test/安装验证' : '/test/第二会话' }).then(data => {
+        const session = ctx.sessions.prepare(data, { mode: 'create' });
+        const leave = ctx.sessions.enter(session);
+        ctx.effect(() => async () => { leave(); await data.close(); });
+        ctx.sessions.announce(session);
+        session.append('turn/start', { turn: 1 });
+        return session;
+      });
+      sessions.set(id, ready);
+      await ready;
+    } else if (message?.type === 'finish-task') {
+      const session = await sessions.get(message.sessionId ?? 'host-install');
+      if (!session) return;
       session.append('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', id: randomUUID(), content: [{ type: 'text', text: `${message.sessionId === 'host-other' ? '第二会话' : '安装验证'}的最终回复。任务已完成。` }], source: { kind: 'model', provider: 'test', model: 'test' } }, stream: [] }, { surfaceOp: 'append' });
       session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
-      process.send?.({ type: 'session-log', events: session.log.map(event => event.type) });
+      process.send?.({ type: 'session-log', events: (await session.readEvents()).map(event => event.type) });
     } else if (message?.type === 'follow-system-language') {
       try {
         await ctx.settings.mutate('locale', [{ op: 'unset', path: ['preference'] }]);

@@ -5,30 +5,32 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { testSessions } from './helpers/test-sessions.mjs';
 const { values } = parseArgs({ options: { runtime: { type: 'string' }, version: { type: 'string' } } });
 assert.ok(values.runtime && values.version, 'provide the actual DSH runtime and version');
 const modules = join(resolve(values.runtime), 'node_modules');
 const load = name => import(pathToFileURL(join(modules, '@deepseek-ai', name, 'lib/index.js')).href);
-for (const name of ['dsh', 'dsh-session', 'dsh-user-approval', 'dsh-user-questions']) {
+const services = ['dsh-session', 'dsh-session-data', 'dsh-session-store', 'dsh-session-projection', 'dsh-user-approval', 'dsh-user-questions'];
+for (const name of ['dsh', ...services]) {
   const pkg = JSON.parse(await readFile(join(modules, '@deepseek-ai', name, 'package.json'), 'utf8'));
   assert.equal(pkg.version, values.version, `${name} version`);
 }
-const [{ Context }, { SessionStore }, { SessionProjectionRegistry }, { UserQuestionService }, { ApprovalService }] = await Promise.all([
-  import(pathToFileURL(join(modules, '@deepseek-ai/cordis/lib/index.js')).href), load('dsh-session'), load('dsh-session-projection'), load('dsh-user-questions'), load('dsh-user-approval'),
+const [{ Context }, { SessionProjectionRegistry }, { UserQuestionService }, { ApprovalService }] = await Promise.all([
+  load('cordis'), load('dsh-session-projection'), load('dsh-user-questions'), load('dsh-user-approval'),
 ]);
 const ctx = new Context();
-new SessionProjectionRegistry(ctx); new SessionStore(ctx); await ctx.plugin(UserQuestionService); await ctx.plugin(ApprovalService, { policy: 'ask' });
+new SessionProjectionRegistry(ctx); const create = await testSessions(ctx, load); await ctx.plugin(UserQuestionService); await ctx.plugin(ApprovalService, { policy: 'ask' });
 await ctx.fiber.await();
 const report = { dsh: values.version, pluginVersion: JSON.parse(await readFile('package.json', 'utf8')).version,
   sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   kind: 'actual-host-contract', cases: {}, source: 'published DSH services and public projection snapshot', packages: {}, events: [] };
-for (const name of ['dsh-session', 'dsh-user-approval', 'dsh-user-questions']) report.packages[name] = createHash('sha256').update(await readFile(join(modules, '@deepseek-ai', name, 'lib/index.js'))).digest('hex');
+for (const name of services) report.packages[name] = createHash('sha256').update(await readFile(join(modules, '@deepseek-ai', name, 'lib/index.js'))).digest('hex');
 try {
-  const session = ctx.sessions.create('n0-question-contract');
+  const session = await create('n0-question-contract');
   session.append('turn/start', { turn: 1 });
   session.append('request/header', { reason: 'initial', header: { tools: [{ name: 'ask_user_question', description: 'N0 timed question', parameters: { type: 'object', properties: { timeout: { type: 'integer' } } } }] } });
   session.append('tool/call', { turn: 1, step: 1, callId: 'n0-call-complete-identity', name: 'ask_user_question', arguments: JSON.stringify({ questions: [{ id: 'q', question: 'N0 问题' }] }) });
-  const view = () => ctx.sessionProjections.snapshot(session, ['userQuestions']).values.userQuestions;
+  const view = () => ctx.sessionProjections.getProjections(session, ['userQuestions']).values.userQuestions;
   assert.equal(view().active[0].state, 'open'); report.cases.questionOpen = true;
   session.append('tool/result', { turn: 1, step: 1, message: { role: 'tool', id: 'result', toolCallId: 'n0-call-complete-identity', content: [{ type: 'text', text: JSON.stringify({ pending: true, callId: 'n0-call-complete-identity' }) }] } }, { surfaceOp: 'append' });
   session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
@@ -54,7 +56,7 @@ try {
   report.events = session.snapshotEvents();
   report.cases.stopVocabulary = true;
   for (const reason of [{ kind: 'aborted', reason: { kind: 'user' } }, { kind: 'interrupted' }, { kind: 'error', error: { code: 'UNKNOWN', message: 'N0' } }, { kind: 'max-tokens' }, { kind: 'blocked' }]) {
-    const s = ctx.sessions.create(`n0-${reason.kind}`); s.append('turn/start', { turn: 1 }); s.append('turn/end', { turn: 1, reason }); assert.deepEqual(s.snapshotEvents().at(-1).data.reason, reason);
+    const s = await create(`n0-${reason.kind}`); s.append('turn/start', { turn: 1 }); s.append('turn/end', { turn: 1, reason }); assert.deepEqual((await s.readEvents()).at(-1).data.reason, reason);
   }
   report.status = 'pass';
 } catch (error) { report.status = 'fail'; report.error = String(error); throw error; }

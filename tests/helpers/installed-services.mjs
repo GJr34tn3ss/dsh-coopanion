@@ -1,17 +1,18 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
+import { testSessions } from './test-sessions.mjs';
 
 /** Installed plugin + published services; native visibility and human answers are controlled boundaries. */
 export async function verifyInstalledServices({ modules, plugin }) {
   const load = name => import(pathToFileURL(join(modules, '@deepseek-ai', name, 'lib/index.js')).href);
-  const [{ Context }, { SessionStore }, { SessionProjectionRegistry }, { UserQuestionService }, { ApprovalService }, { mountPet, Config }] = await Promise.all([
-    load('cordis'), load('dsh-session'), load('dsh-session-projection'), load('dsh-user-questions'), load('dsh-user-approval'),
+  const [{ Context }, { SessionProjectionRegistry }, { UserQuestionService }, { ApprovalService }, { mountPet, Config }] = await Promise.all([
+    load('cordis'), load('dsh-session-projection'), load('dsh-user-questions'), load('dsh-user-approval'),
     import(pathToFileURL(join(plugin, 'dist/index.js')).href),
   ]);
   const ctx = new Context();
-  new SessionProjectionRegistry(ctx); new SessionStore(ctx); await ctx.plugin(UserQuestionService); await ctx.plugin(ApprovalService, { policy: 'ask' });
-  const session = ctx.sessions.create('installed-service-source');
+  new SessionProjectionRegistry(ctx); const create = await testSessions(ctx, load); await ctx.plugin(UserQuestionService); await ctx.plugin(ApprovalService, { policy: 'ask' });
+  const session = await create('installed-service-source');
   const agent = { id: session.id, session, ctx, status: 'idle', inbox: { nextTurn: [], nextStep: [] },
     // Admission is controlled here; answer() creates the actual public reply message.
     steer: message => session.append('user/message', message, { surfaceOp: 'append' }),

@@ -1,5 +1,10 @@
 # 未发布
 
+## 适配 DSH 0.4 的会话接口
+
+- 桌宠发送消息时通过 `llm.isModelInCatalog` 检查所选模型，不再调用已移除的 `sessionController.modelCatalog()`。没有指定模型的会话使用宿主默认选择。
+- 提问状态改用 `sessionProjections.getProjections()` 读取。会话测试改用独立的会话数据和存储服务。
+
 ## 移除 DSH 版本限制与兼容性监测
 
 - 开发依赖固定为 DSH `0.4.0-rc.2`、Cordis `4.3.0` 和 Schemastery `3.21.0`。Linux、macOS、Windows 的安装测试只针对 DSH `0.4.0-rc.2`，不再保证旧版兼容性。

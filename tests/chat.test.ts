@@ -1,12 +1,13 @@
 import { expect, it, vi } from 'vitest';
 import { Context } from '@deepseek-ai/cordis';
-import { Session, SessionId } from '@deepseek-ai/dsh-session';
+import { SessionId } from '@deepseek-ai/dsh-session';
+import { testSessions } from './helpers/test-sessions.mjs';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { ChatSubmission } from '../src/chat.ts';
 import { chatRequest } from '../web/chat-contract.js';
 const request = { type: 'chat' as const, sessionId: 'cold', requestId: 'client-full-request-0001', text: 'exact\nmessage 🐳', clientTimeZone: 'Asia/Shanghai' };
 async function harness() {
-  const ctx = new Context(); const session = Session.create(SessionId('cold'), [], { id: SessionId('cold'), version: 4, createdAt: 0, isSeeded: false, cwd: '/project' });
+  const ctx = new Context(); const create = await testSessions(ctx); const session = await create(SessionId('cold'));
   const prompt = vi.fn(async (input: unknown) => {
     await new Promise(r => setTimeout(r, 2));
     const value = input as { requestId: string; content: { type: 'text'; text: string }[]; clientTimeZone: string };
@@ -15,10 +16,27 @@ async function harness() {
   });
   const observe = vi.fn(async () => ({ header: session.header, events: session.snapshotEvents(), [Symbol.dispose]: vi.fn() }));
   ctx.provide('sessionQuery', { observeSession: observe });
-  const catalog = vi.fn(async () => ({ default: { provider: 'test', model: 'test' }, groups: [{ id: 'test', models: [{ id: 'test' }] }] }));
-  ctx.provide('sessionController', { prompt, modelCatalog: catalog });
-  return { ctx, session, prompt, observe, catalog, chat: new ChatSubmission(ctx), send: (chat: ChatSubmission, input = request, signal = new AbortController().signal) => chat.submit(input, signal) };
+  const catalog = vi.fn(async (_provider: string, _model: string) => true);
+  const currentSelection = vi.fn(() => ({ provider: 'test', model: 'test' }));
+  ctx.provide('sessionController', { prompt });
+  ctx.provide('llm', { isModelInCatalog: catalog });
+  ctx.provide('agentDefaultModel', { currentSelection });
+  return { ctx, session, prompt, observe, catalog, currentSelection, chat: new ChatSubmission(ctx), send: (chat: ChatSubmission, input = request, signal = new AbortController().signal) => chat.submit(input, signal) };
 }
+it('checks the selected model without falling back on catalog failure, then uses the default for an unselected session', async () => {
+  const h = await harness(); try {
+    const selected = { header: h.session.header, events: [], [Symbol.dispose]: vi.fn(), projections: { values: { modelSelection: { next: { provider: 'chosen', model: 'explicit' } } } } };
+    h.observe.mockResolvedValueOnce(selected);
+    h.catalog.mockRejectedValueOnce(new Error('catalog unavailable'));
+    expect(await h.send(h.chat)).toMatchObject({ code: 'session/model-unavailable' });
+    expect(h.catalog).toHaveBeenCalledWith('chosen', 'explicit');
+    expect(h.currentSelection).not.toHaveBeenCalled();
+    expect(h.prompt).not.toHaveBeenCalled();
+    expect(selected[Symbol.dispose]).toHaveBeenCalledOnce();
+    expect(await h.send(h.chat)).toMatchObject({ status: 'accepted' });
+    expect(h.catalog).toHaveBeenLastCalledWith('test', 'test');
+  } finally { await h.ctx.fiber.dispose(); }
+});
 it('deduplicates concurrent and claimed retries, verifies payload, and admits new identities in order', async () => {
   const h = await harness();
   try {
@@ -47,7 +65,7 @@ it('rejects absent service, cancelled work, subagents, mismatched target and una
     expect(await h.send(h.chat)).toMatchObject({ code: 'session/subagent-owned' });
     h.observe.mockResolvedValueOnce({ header: { ...h.session.header, id: 'other' }, events: [], [Symbol.dispose]: vi.fn() } as never);
     expect(await h.send(h.chat)).toMatchObject({ code: 'session/not-found' });
-    h.catalog.mockResolvedValueOnce({ default: { provider: 'none', model: 'none' }, groups: [] });
+    h.catalog.mockResolvedValueOnce(false);
     expect(await h.send(h.chat)).toMatchObject({ code: 'session/model-unavailable' });
     h.observe.mockRejectedValueOnce(Object.assign(new Error('read failed', { cause: Object.assign(new Error('denied'), { code: 'EACCES' }) }), { code: 'SESSION_QUERY_PERSISTENCE_FAILED' }));
     expect(await h.send(h.chat)).toMatchObject({ code: 'gateway/forbidden' });

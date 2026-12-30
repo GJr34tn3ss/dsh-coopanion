@@ -18,6 +18,7 @@
       "devDependencies": {
         "@deepseek-ai/cordis": "4.3.0",
         "@deepseek-ai/dsh-agent": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-agent-default-model": "0.4.0-rc.2",
         "@deepseek-ai/dsh-api-session-controller": "0.4.0-rc.2",
         "@deepseek-ai/dsh-client-connection": "0.4.0-rc.2",
         "@deepseek-ai/dsh-client-locale": "0.4.0-rc.2",
@@ -30,8 +31,10 @@
         "@deepseek-ai/dsh-goal": "0.4.0-rc.2",
         "@deepseek-ai/dsh-llm": "0.4.0-rc.2",
         "@deepseek-ai/dsh-session": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-session-data": "0.4.0-rc.2",
         "@deepseek-ai/dsh-session-projection": "0.4.0-rc.2",
         "@deepseek-ai/dsh-session-query": "0.4.0-rc.2",
+        "@deepseek-ai/dsh-session-store": "0.4.0-rc.2",
         "@deepseek-ai/dsh-settings": "0.4.0-rc.2",
         "@deepseek-ai/dsh-user-approval": "0.4.0-rc.2",
         "@deepseek-ai/dsh-user-questions": "0.4.0-rc.2",
@@ -229,7 +232,6 @@
       "integrity": "sha512-V0B5zcC+wWVBb7/KLvTqKZGbiIB0uonHuBk3Onn3fCgtV+d+ifvn/k21K3EVWf2kzmPJPaW+tWtttWfSXfUMXA==",
       "dev": true,
       "license": "MIT",
-      "peer": true,
       "dependencies": {
         "@deepseek-ai/dsh-brand": "0.4.0-rc.2",
         "@deepseek-ai/dsh-config-editor": "0.4.0-rc.2",
@@ -688,7 +690,6 @@
       "integrity": "sha512-pHIdBhu0wBSVO3vI3SFfzVixIvd8lxCeFt1Ws/Cp4G+a7ALenYarp2sUuC1Pu24UB19Li93uZEIZUKH47I6qxg==",
       "dev": true,
       "license": "MIT",
-      "peer": true,
       "peerDependencies": {
         "@deepseek-ai/cordis": "~4.3.0"
       }
@@ -888,7 +889,6 @@
       "integrity": "sha512-JFWy+A/7b6md76sDZJLeEYeWt8fKszcgHKUQyGYqECAvtDv/2sYgQXfD3I2gq2KwiWIYGtgxNBrObsk9z4WKYQ==",
       "dev": true,
       "license": "MIT",
-      "peer": true,
       "dependencies": {
         "@deepseek-ai/dsh-error": "0.4.0-rc.2",
         "@deepseek-ai/dsh-util-values": "0.4.0-rc.2",
@@ -905,7 +905,6 @@
       "integrity": "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA==",
       "dev": true,
       "license": "MIT",
-      "peer": true,
       "funding": {
         "url": "https://github.com/sponsors/colinhacks"
       }
@@ -1101,7 +1100,6 @@
       "integrity": "sha512-MF0Zh9uphlZNdqQoZukvVgLA+csW83S6qwJZGN6Yb7qcGI3+RWAEjDszel2GrL/zI5kfOUSaXMjarKiQ0mEZEA==",
       "dev": true,
       "license": "MIT",
-      "peer": true,
       "dependencies": {
         "@deepseek-ai/dsh-llm": "0.4.0-rc.2",
         "@deepseek-ai/dsh-util-values": "0.4.0-rc.2"

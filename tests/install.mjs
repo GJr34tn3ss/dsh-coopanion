@@ -173,6 +173,7 @@ try {
   const fixture = join(observer, 'host.mjs');
   await writeFile(fixture, await readFile(fileURLToPath(new URL('./fixtures/host.mjs', import.meta.url))));
   await writeFile(join(observer, 'installed-services.mjs'), await readFile(fileURLToPath(new URL('./helpers/installed-services.mjs', import.meta.url))));
+  await writeFile(join(observer, 'test-sessions.mjs'), await readFile(fileURLToPath(new URL('./helpers/test-sessions.mjs', import.meta.url))));
   await writeFile(join(observer, 'notification-probe.mjs'), await readFile(fileURLToPath(new URL('./fixtures/notification-probe/host.mjs', import.meta.url))));
   await writeFile(join(profile, 'cordis.patch.yml'), `- insert:\n    - id: install-observer\n      name: ${JSON.stringify(fixture)}\n- id: locale\n  config:\n    preference: zh\n- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n- id: dsh-coopanion\n  config:\n    autoStart: true\n    size: 150\n    roam: true\n    dailyRhythm: true\n    notifications: true\n    bubbleDurationMs: 12000\n`);
   if (process.platform === 'linux' && !environment.DISPLAY) {

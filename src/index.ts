@@ -108,7 +108,7 @@ export async function mountPet(ctx: Context, options: Config, bridge: PetBridge)
   ctx.inject(['sessionProjections', 'userQuestions'], child => {
     const sync = (session: Session, live = true) => {
       try {
-        const view = child.sessionProjections.snapshot(session, ['userQuestions']).values.userQuestions;
+        const view = child.sessionProjections.getProjections(session, ['userQuestions']).values.userQuestions;
         if (view) broker.questions(session, view, live);
       } catch (error) { child.logger.warn(`Question projection unavailable: ${String(error).slice(0, 300)}`); }
     };

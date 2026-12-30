@@ -1,6 +1,8 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-session-query';
 import type {} from '@deepseek-ai/dsh-api-session-controller';
+import type {} from '@deepseek-ai/dsh-agent-default-model';
+import type {} from '@deepseek-ai/dsh-llm';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import type { SessionPromptRequest } from '@deepseek-ai/dsh-api-session-controller';
 import { chatRequest, type ChatRequest, type ChatReceipt } from '../web/chat-contract.js';
@@ -47,9 +49,13 @@ export class ChatSubmission {
         if (matches.some(message => JSON.stringify(message.content) !== JSON.stringify([{ type: 'text', text: input.text }]) || !('clientTimeZone' in message.source) || message.source.clientTimeZone !== input.clientTimeZone)) reject('coopanion/request-conflict');
         return; // Surviving durable admissions include claimed and cancelled inbox entries.
       }
-      const catalog = await controller!.modelCatalog();
-      const selected = observed.projections?.values.modelSelection?.next ?? catalog.default;
-      if (!catalog.groups.some(group => group.id === selected.provider && group.models.some(model => model.id === selected.model))) reject('session/model-unavailable');
+      let available = false;
+      try {
+        const selected = observed.projections?.values.modelSelection?.next ?? this.ctx.get('agentDefaultModel')?.currentSelection();
+        const llm = this.ctx.get('llm');
+        if (selected && llm) available = await llm.isModelInCatalog(selected.provider, selected.model);
+      } catch { /* A failed catalog lookup cannot authorize a new prompt. */ }
+      if (!available) reject('session/model-unavailable');
     } finally { observed[Symbol.dispose](); }
     signal.throwIfAborted();
     const receipt = await controller!.prompt({ sessionId: SessionId(input.sessionId), requestId: input.requestId as SessionPromptRequest['requestId'], mode: 'queue', content: [{ type: 'text', text: input.text }], clientTimeZone: input.clientTimeZone }, signal);

@@ -44,12 +44,13 @@ it('uses the real Cordis event bus, delegates approval, logs user input through 
   const session = { id: SessionId('live'), header: { origin: undefined, version: 4, id: SessionId('live'), createdAt: 0, isSeeded: false, cwd: '/project/live' } } as Session;
   const followup = vi.fn();
   const prompt = vi.fn(async () => ({ accepted: true }));
-  ctx.provide('sessionController', { prompt, list: async () => ({ items: [] }), modelCatalog: async () => ({ default: { provider: 'test', model: 'test' }, groups: [{ id: 'test', models: [{ id: 'test' }] }] }) });
+  ctx.provide('sessionController', { prompt, list: async () => ({ items: [] }) });
+  ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'test', model: 'test' }) });
+  ctx.provide('llm', { isModelInCatalog: async () => true });
   ctx.provide('sessionQuery', { observeSession: async () => ({ header: session.header, events: [], [Symbol.dispose]() {} }) });
   const agent: Agent = {
     id: session.id, session, followup, ctx, options: {}, status: 'idle',
-    // 0.2.2 adds Agent.model; a spread keeps the fixture compatible with older SDK shapes.
-    ...{ model: { current: () => undefined, select: vi.fn() } },
+    wake() {}, model: { current: () => undefined, select: vi.fn() },
     inbox: { nextTurn: [], nextStep: [], clear() {}, append() {}, prepend() {}, replace: () => false, remove: () => false, splice: () => [] },
     cancel() {}, send() {}, steer() {}, inject() {}, whenIdle: async () => {},
     runMaintenance: task => task(new AbortController().signal),
