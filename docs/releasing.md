@@ -25,7 +25,7 @@ gh workflow run release.yml --ref main -f tag="$RELEASE_TAG" -f mode=publish \
 
 ## 自动检查与同包分发
 
-CI 在 Linux、macOS、Windows 上运行元数据、类型、单元、浏览器、键盘辅助进程及真实 Electron 窗口检查；宿主安装矩阵按三平台与 `package.json#engines.dsh` 的精确版本列表组合生成，实际配置以 [.github/workflows/ci.yml](../.github/workflows/ci.yml) 为准。Linux 窗口检查由 Xvfb + Openbox 提供隔离显示，原生桌面步骤保留进程日志并设置六分钟上限。
+CI 在 Linux、macOS、Windows 上运行元数据、类型、单元、浏览器、键盘辅助进程及真实 Electron 窗口检查；宿主安装矩阵按三平台与 CI 明列的回归版本组合生成，实际配置以 [.github/workflows/ci.yml](../.github/workflows/ci.yml) 为准。Linux 窗口检查由 Xvfb + Openbox 提供隔离显示，原生桌面步骤保留进程日志并设置六分钟上限。
 
 发布验证标签是 `origin/main` 的祖先、包与 shrinkwrap 版本一致且当前发布说明存在，然后检出不可变提交并重新执行完整 CI。PR 或 main 的先前测试结果不能代替标签上的发布检查。
 

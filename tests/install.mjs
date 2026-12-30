@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { importCharacter } from './helpers/characters.mjs';
 import { petClick } from './helpers/native-pointer.mjs';
@@ -22,10 +22,9 @@ import { crashNative, connectRecovered, waitRecovery } from './helpers/desktop-r
 // Electron virtualizes .asar paths; cleanup must remove the physical archives.
 const removeTree = process.versions.electron ? createRequire(import.meta.url)('original-fs').promises.rm : rm;
 const sourceCommit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-const version = process.env.DSH_TEST_VERSION ?? '0.2.0-rc.2';
 const project = fileURLToPath(new URL('../', import.meta.url));
 const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
-assert.ok(manifest.engines.dsh.split(' || ').includes(version), 'test only advertised DSH versions');
+const version = process.env.DSH_TEST_VERSION ?? manifest.devDependencies['@deepseek-ai/dsh-agent'];
 const archive = resolve(process.env.DSH_TEST_PACKAGE ?? (process.env.DSH_TEST_PACKAGE_DIR
   ? join(process.env.DSH_TEST_PACKAGE_DIR, `dsh-coopanion-${manifest.version}.tgz`)
   : join(project, npmTarballName(manifest))));
@@ -144,33 +143,6 @@ try {
   const cliDir = join(runtime, 'node_modules', '@deepseek-ai', 'dsh');
   assert.equal(JSON.parse(await readFile(join(cliDir, 'package.json'), 'utf8')).version, version);
   const cli = join(cliDir, 'lib', 'bin.js');
-  const bootFile = join(runtime, 'node_modules', '@deepseek-ai', 'dsh-app-boot', 'lib', 'index.js');
-  const { evaluatePluginCompatibility } = await import(pathToFileURL(bootFile).href);
-  assert.equal(evaluatePluginCompatibility(manifest, {}, version), undefined);
-  for (const supported of manifest.engines.dsh.split(' || ')) {
-    assert.equal(evaluatePluginCompatibility(manifest, {}, supported), undefined, `advertised host ${supported} is accepted`);
-  }
-  const previousHostRange = structuredClone(manifest);
-  previousHostRange.engines.dsh = manifest.engines.dsh.split(' || ').filter(v => v !== version).join(' || ');
-  for (const peer of Object.keys(previousHostRange.peerDependencies)) {
-    if (peer.startsWith('@deepseek-ai/dsh-')) previousHostRange.peerDependencies[peer] = previousHostRange.peerDependencies[peer].split(' || ').filter(v => v !== version).join(' || ');
-  }
-  assert.ok(evaluatePluginCompatibility(previousHostRange, {}, version), 'declarations without the target reject that host');
-  const previous = structuredClone(manifest);
-  previous.version = '0.1.0';
-  for (const peer of Object.keys(previous.peerDependencies)) {
-    if (peer.startsWith('@deepseek-ai/dsh-')) previous.peerDependencies[peer] = '^0.2.1-alpha.1';
-  }
-  if (version === '0.2.0-rc.2') assert.equal(evaluatePluginCompatibility(previous, {}, version)?.exempted, false, 'reproduce the previous release rejection');
-  assert.ok(evaluatePluginCompatibility(manifest, {}, '0.2.0-rc.1'), 'unverified versions remain incompatible');
-  for (const unknown of ['0.2.1-rc.4', '99.0.0-rc.1']) {
-    if (!manifest.engines.dsh.split(' || ').includes(unknown)) assert.ok(evaluatePluginCompatibility(manifest, {}, unknown), 'unverified versions remain rejected');
-  }
-  if (version.startsWith('0.2.1-rc.')) {
-    const restricted = structuredClone(manifest);
-    restricted.engines.dsh = '0.2.0-rc.2';
-    assert.ok(evaluatePluginCompatibility(restricted, {}, version), 'new hosts enforce engines.dsh even when peers match');
-  }
 
   await mkdir(profile, { recursive: true });
   await writeFile(join(profile, 'package.json'), JSON.stringify({ name: 'coopanion-install-profile', private: true, dependencies: {}, dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] } } }));

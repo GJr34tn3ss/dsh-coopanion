@@ -17,7 +17,6 @@
 | NPC 日常、小窝、邀请与关系存档 | [自主陪伴契约](companionship-contract.md) |
 | 本地诊断、采样与资源报告 | [诊断契约](diagnostics-contract.md) |
 | 角色制作、API 2 与动作回退 | [角色接口](characters.md) |
-| DSH 新版发现、隔离候选与兼容性报告 | [兼容性检查](compatibility.md) |
 | 同包安装验证、npm 与 GitHub Release | [发布流程](releasing.md) |
 | 首页展示素材的来源与重拍 | [素材说明](assets/README.md) |
 | 源码、素材与依赖许可 | [第三方声明](../THIRD_PARTY_NOTICES.md)、[上游版本](../web/upstream/UPSTREAM.md) |
@@ -27,7 +26,5 @@
 源码实现、自动化通过、安装成功、系统实机验收和用户体验分别报告。CI 的三平台测试及宿主安装矩阵以工作流实际结果为准；物理多屏／混合 DPI、通知中心送达、真实模型会话及长期资源表现需要对应设备和场景的记录。
 
 正式发布使用 [GitHub Release](https://github.com/takboo/dsh-coopanion/releases) 中的版本、提交和包摘要核验；`verification.json`、`SHA256SUMS` 与版本包一起提供。本地试装包不代表该版本的正式分发产物。
-
-已发布版本的 CI、VM、分发字节核验和已知限制集中在[最近一次发布核验](releasing.md#最近一次发布核验)；候选检查的状态与结案范围见[兼容性检查](compatibility.md#正式支持与候选结案)。
 
 仓库的 `docs/evidence/` 只保留历史原始证据，普通搜索及安装包均排除它。追溯时先读其说明并核对实际产物身份。`.cache/`、`artifacts/` 与 `dist/` 属于本机或生成内容，可能来自其他提交。

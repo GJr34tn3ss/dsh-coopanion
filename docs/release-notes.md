@@ -1,3 +1,12 @@
+# 未发布
+
+## 移除 DSH 版本限制与兼容性监测
+
+- 开发依赖固定为 DSH `0.4.0-rc.2`、Cordis `4.3.0` 和 Schemastery `3.21.0`。Linux、macOS、Windows 的安装测试只针对 DSH `0.4.0-rc.2`，不再保证旧版兼容性。
+- 移除 `engines.dsh`，并把所有 DSH 宿主 peer 改为 `*`，不再通过版本白名单限制加载。npm shrinkwrap 同步更新。
+- 移除 0.4.16 引入的兼容性监测：`dsh-compatibility` 工作流、`scripts/compatibility/`、`docs/compatibility.md`、监测测试及 `compat:*` 脚本。
+- 本地安装测试默认使用开发依赖中的 DSH 版本，可通过 `DSH_TEST_VERSION` 指定其他版本。
+
 # v0.4.24
 
 - 正式支持 DSH `0.2.2-rc.2`，继续支持此前七个精确宿主版本。

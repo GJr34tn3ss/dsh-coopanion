@@ -1,6 +1,6 @@
 # 会话直接续接契约
 
-宿主精确支持范围以 [package.json](../package.json) 的 `engines.dsh` 与 DSH peer 声明为准，安装入口见[使用指南](usage.md)。共享线协议定义在 [chat-contract.js](../web/chat-contract.js) 和[类型声明](../web/chat-contract.d.ts)，Host 准入在 [chat.ts](../src/chat.ts)，Client 草稿状态在 [session-ui.js](../web/session-ui.js)。
+本 fork 不限制 DSH 版本。共享线协议定义在 [chat-contract.js](../web/chat-contract.js) 和[类型声明](../web/chat-contract.d.ts)，Host 准入在 [chat.ts](../src/chat.ts)，Client 草稿状态在 [session-ui.js](../web/session-ui.js)。
 
 ## 消息与回执
 

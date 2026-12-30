@@ -1,4 +1,4 @@
-# DeepSeek 大肥鱼
+# （自用）dsh-coopanion改
 
 **让 Harness 的工作，有个看得见的小伙伴。**
 
@@ -52,7 +52,7 @@
 
 ## 开始一起工作
 
-需要 **DeepSeek Harness Desktop 0.2.0-rc.2、0.2.1-alpha.1、0.2.1-rc.1、0.2.1-rc.2、0.2.1-rc.3、0.2.1-rc.5、0.2.2-rc.1 或 0.2.2-rc.2**。这是 Harness 插件，聊天使用你在 Harness 中配置的模型，无需另填 API Key。
+需要 **DeepSeek Harness Desktop**。本 fork 已移除 DSH 版本限制，不再声明支持版本上限，可直接用于新版 DSH。这是 Harness 插件，聊天使用你在 Harness 中配置的模型，无需另填 API Key。
 
 ### 在 Harness 中从 npm 安装（推荐）
 

@@ -4,7 +4,7 @@
 
 ## 安装到 Desktop
 
-支持的宿主版本见[首页的安装入口](../README.md#开始一起工作)，精确准入声明以 [package.json](../package.json) 的 `engines.dsh` 与 DSH peer 为准；其他版本未声明兼容。
+适用于 **DeepSeek Harness Desktop**。本 fork 已移除 DSH 版本限制，不再声明支持版本上限，可直接用于新版 DSH。
 
 从左下角账号菜单（未登录时可能显示“更多”）选择“设置”，再进入“桌宠”；如果侧栏直接提供“设置”，则从该入口进入。
 
