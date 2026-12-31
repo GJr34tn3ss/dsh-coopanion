@@ -1,5 +1,10 @@
 # 未发布
 
+## 构建与发布流程
+
+- CI 直接用 Playwright 安装 Chromium，不再依赖共享工程基座和 Tart 脚本。安装矩阵仍为三平台、单一 DSH 版本。
+- 打包前检查图标、清单导出和资源目录，包内文件检查兼容 Windows 换行。发布验证和分发使用同一次 CI 构建的压缩包，fork 不触发上游发布。
+
 ## 适配 DSH 0.4 的会话接口
 
 - 桌宠发送消息时通过 `llm.isModelInCatalog` 检查所选模型，不再调用已移除的 `sessionController.modelCatalog()`。没有指定模型的会话使用宿主默认选择。

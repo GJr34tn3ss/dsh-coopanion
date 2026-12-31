@@ -2,7 +2,7 @@
 
 先从[文档索引](README.md)阅读对应行为契约。工具链分别固定在 `.node-version` 和 `package.json#packageManager`，依赖锁为随包提供的 `npm-shrinkwrap.json`。
 
-## 本地源码检查
+## 准备与验证入口
 
 ```bash
 npm ci --ignore-scripts
@@ -12,17 +12,15 @@ npm test
 npm run build
 ```
 
-按改动选择检查。浏览器、宿主安装和原生桌面验证使用下方的共享基座或项目 CI。CI 的 Linux 显示准备由 `.github/actions/setup-linux-display` 完成，完整发布门槛见[发布流程](releasing.md)。
+按改动选择检查。CI 的 Linux 显示准备由 `.github/actions/setup-linux-display` 完成，完整发布门槛见[发布流程](releasing.md)。
 
 `npm run dev` 打开浏览器演示（默认 `http://127.0.0.1:4173`），`npm run demo` 启动桌面演示，二者的任务事件均为模拟。首页素材的重拍见[素材说明](assets/README.md)。
 
-浏览器检查真实 API 2 动画、聊天、完整阅读、角色导入及脚本隔离；桌面检查真实 Electron 窗口、IPC、托盘和恢复；安装检查使用官方 DSH loader 安装实际 `.tgz`。`test:install` 默认检查 `0.2.0-rc.2`；用 `DSH_TEST_VERSION=<支持版本>` 选择其他已声明宿主，用 `DSH_TEST_PACKAGE_DIR=<规范包目录>` 消费已有规范包及校验文件。完整平台／宿主列表以 [CI 配置](../.github/workflows/ci.yml) 和 `package.json` 为准。
+浏览器检查真实 API 2 动画、聊天、完整阅读、角色导入及脚本隔离；桌面检查真实 Electron 窗口、IPC、托盘和恢复；安装检查使用官方 DSH loader 安装实际 `.tgz`。默认宿主取自 `devDependencies['@deepseek-ai/dsh-agent']`（当前 `0.4.0-rc.2`），可用 `DSH_TEST_VERSION=<宿主版本>` 指定测试宿主，用 `DSH_TEST_PACKAGE_DIR=<规范包目录>` 消费已有规范包及校验文件。完整平台／宿主列表以 CI 矩阵为准；插件本身不限制 DSH 版本。
 
 macOS CI 固定使用 `macos-15` Apple Silicon 标准 runner。原生测试和安装使用隔离数据目录，浏览器回归结束后再串行执行系统桌面操作。三平台测试和正式宿主安装矩阵保留全部断言与期限，同包发布规则见[发布流程](releasing.md)。
 
 CI 的测试和安装矩阵共用 Chromium 准备步骤，限时十分钟。Ubuntu runner 提供官方 HTTPS 镜像时，跳过曾卡住依赖安装的 Azure APT 镜像。快速抛掷回归用 Chromium 的指针事件时间戳固定最后一段手势的速度，保留真实指针捕获、角色物理和抛掷断言。失败时也上传角色收到的指针输入和触摸事件。
-
-本地原生安装与交互验证使用[共享 Tart 来宾](#本地-macos-原生安装)。
 
 真实轻抚回归在角色宽度的 20%／80% 位置间往返，保持每次十八个可信移动，避免窄幅轨迹在输入调度迟缓时衰减为无效手势。伪造事件拒绝、二十次反馈、增长冷却、500 ms 响应和原有等待期限继续检查，产品判定规则不变。
 
@@ -32,52 +30,9 @@ CI 的测试和安装矩阵共用 Chromium 准备步骤，限时十分钟。Ubun
 
 CI 测试沙箱参数仅供隔离实例；普通安装保留 Chromium sandbox 与 contextIsolation，关闭 Node integration。测试通知适配器和模型答复器属于受控边界，不能代替通知中心实机送达或真实模型会话验收。
 
-通知单元、Host 契约和同包安装探针通过 Cordis 插件生命周期挂载并等待 `UserQuestionService`；使用实际审批服务的探针也等待 `ApprovalService`，再读取相关投影。DSH 0.2.2 把投影注册移到了 `Service.init`，仅调用构造函数无法代表已就绪的真实服务。模拟 Agent 也提供新版 `model` 接口，同时保留旧 SDK 的结构类型检查；原有身份、continued 状态、精确答复和卸载断言保持不变。
+通知单元、Host 契约和同包安装探针通过 Cordis 插件生命周期挂载并等待 `UserQuestionService`；使用实际审批服务的探针也等待 `ApprovalService`，再读取相关投影。DSH 0.2.2 把投影注册移到了 `Service.init`，仅调用构造函数无法代表已就绪的真实服务。模拟 Agent 提供当前 SDK 的 `model` 和 `wake()` 接口；原有身份、continued 状态、精确答复和卸载断言保持不变。
 
 安装探针按当前可见的“账号菜单／Account menu”或直接“设置／Settings”入口打开同一设置面板，不按宿主版本前缀推断布局。面板关闭后的有限重开、桌宠分区、状态加载及可写配置断言保持不变。原生多屏拖拽未进入 `drag` 时，另存已有 OS／CDP 输入轨迹及按压／命中状态到 `multi-display-native-drag-failure.json`，保留原失败与等待期限。
-
-## 固定基座验收
-
-在干净 checkout 准备 Git、Bash、Node.js 和 Docker。Linux 入口固定使用 [dsh-plugin-engineering](https://github.com/takboo/dsh-plugin-engineering) 提交 `9ed36752356975cd7d47c11d63744220443c1bf7`，在该提交下阅读 `docs/engineering-contract.md`、`docs/plugin-onboarding.md`、`docs/distribution.md` 和 `docs/test-environments.md`。传入已构建的包，以及包含这个固定提交的基座 checkout。
-
-普通浏览器检查使用基座固定的 Linux 容器。宿主 Web 探针使用基座镜像提供的 Playwright 和 Chromium。项目回归使用包内锁文件要求的 Playwright 及匹配的 Chromium，在同一镜像的临时容器内安装并随任务回收。项目目录不保留浏览器缓存、独立测试运行时或持久测试 VM。
-
-```bash
-bash scripts/verify-engineering.sh /path/to/dsh-plugin-engineering /path/to/candidate.tgz artifacts/engineering-acceptance
-```
-
-入口从包内构建信息读取源码提交，并核对[宿主目标配置](../tests/engineering-targets.json)和 Web 探针在源码提交、候选包和 checkout 中的字节一致。输出目录需为新路径。基座在 Linux 容器内验证宿主准入、Web 行为和卸载，并把输入摘要和基座身份写入 `host.json`。Coopanion 的 `test:inbox-ui` 在同一个容器镜像内运行，使用同一包和包内锁文件，结果及 Chromium 版本写入 `inbox-ui.log`。
-
-任务结束时清理临时 checkout、安装器、候选包、自动录屏和下载缓存。本地只保留仍用于问题复现、发布验收或恢复的独有材料。记录对应提交、包摘要和证据路径，相同字节只保留一份。可以从 Git、GitHub Release 或共享基座恢复的内容按需获取。
-
-DSH 插件管理器从导出的 `locale/en.json` 和 `locale/zh.json` 读取已安装插件的标题和描述，从导出的 manifest 读取顶层 `icon`。发布包校验检查导出、包内文案、图标字节和原始 SVG。固定 Linux 容器的 Web 探针在真实已安装列表中切换界面语言，逐项核对标题、描述和可解码的 PNG。
-
-## 本地 macOS 原生安装
-
-准备 Apple Silicon、Tart、Git、Node.js、GitHub CLI 和至少 60 GiB 可用空间。基座 checkout 需要包含[项目锁文件](../dsh-engineering.lock.json)指定的 tag，Tart 存储需要固定提交的 `docs/test-environments.md` 指定的基线。默认读取 `${XDG_CONFIG_HOME:-$HOME/.config}/dsh-plugin-engineering/` 下的 `checkout` 和 `tart-home` 文件，每个文件包含一行绝对目录。显式参数 `--checkout` 和 `--tart-home` 优先，其次是 `DSH_ENGINEERING_CHECKOUT` 和 `DSH_TART_HOME`。用 `bash docs/tools/verify-tart-candidate.sh --doctor` 检查配置来源和路径，诊断输出仅在本机使用。
-
-提交要测试的源码，在干净 checkout 运行。每次使用一个新结果目录。
-
-```bash
-env -u DSH_ENGINEERING_CHECKOUT -u DSH_TART_HOME \
-  bash docs/tools/verify-tart-candidate.sh artifacts/tart-candidate
-```
-
-入口按锁文件核对基座 origin、tag 和 SHA，从该提交导出 runner。它用项目固定的 Node 和 npm 构建一次 tarball，生成 `verification.json`、`SHA256SUMS` 和示例角色，并准备来宾离线所需的 npm DSH Host、Electron 和完整 Chromium。共享 Tart runner 将这些材料只读挂载。来宾复核 tarball、源码提交、DSH 版本和 npm integrity，再通过空 profile 运行 `npm run test:install`。
-
-本机结果目录保存本轮 tarball、校验材料和 `tart.log`。通过需要 `installEvidence` 中的安装、Loader 激活、原生窗口、关闭后重开及正常退出断言，以及 `runnerExit=0` 和 `guestReclaimed`。公开记录摘取脱敏结果。此入口验收 npm DSH Host 和它启动的 Electron 窗口。签名 DSH Desktop 和物理设备各自验收，正式发布走[现有发布门禁](releasing.md#准备发布)。
-
-### 0.4.21 历史复跑
-
-历史基座固定为 `56bcd3c0b122c3281b1090f45673ddde2d538481`，共享存储沿用该 checkout 的 `.local/tart`。来宾所需镜像、规范包身份和原始断言见 [0.4.21 迁移试跑报告](evidence/shared-tart-install-20261110/report.md)。
-
-在 Coopanion 仓库根目录复跑已发布的 0.4.21。基座参数指向实际持有 `.local/tart` 的 checkout。
-
-```bash
-bash docs/tools/replay-tart-install-0421.sh /path/to/dsh-plugin-engineering
-```
-
-历史入口临时下载 Release 规范包和来宾所需运行时，在来宾复核原始包摘要、源码和 npm 宿主 integrity，运行标签上的 `npm run test:install`。
 
 ## 关键行为回归
 
@@ -92,7 +47,7 @@ bash docs/tools/replay-tart-install-0421.sh /path/to/dsh-plugin-engineering
 | 拖放与小窝 | `tests/npc-drag-ui.mjs`：真实指针轨迹、两侧边缘的抛掷、停稳松手、取消拖拽、旧路线取消和小窝锚点 |
 | 自主循环与互动存档 | `tests/npc-life.test.js`、`tests/npc-life-native.mjs`、`tests/companionship-ui.mjs`、`tests/companionship-native.mjs` |
 | 原生冷启动 | `tests/lifecycle-startup-native.mjs`：受控 unknown／locked 与实际系统状态分别检查 |
-| Electron 首次准备 | `tests/electron-startup.test.ts` 检查安装器、取消和并发启动；`tests/engineering-web-probe.mjs` 由共享基座在真实 Web Host 验证设置和重试。Windows 官方 Desktop 的拒绝、完整挂起、取消和真实窗口单独复测 |
+| Electron 首次准备 | `tests/electron-startup.test.ts` 检查安装器、取消和并发启动。Windows 官方 Desktop 的拒绝、完整挂起、取消和真实窗口单独复测 |
 | Windows 置顶 | `tests/always-on-top.test.js`、`tests/windows-topmost-native.mjs`：平台策略、寿命清理与真实 Win32 TOPMOST 丢失／恢复 |
 
 原生 NPC 用例控制时钟、粗粒度输入和鼠标感知；身体移动及 arrived／interrupted 保持真实。受控循环通过与物理输入、自然体验分别报告。
