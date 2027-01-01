@@ -119,7 +119,3 @@ talk(), setScheme(id, {fade}), dispose()
 角色模块仅在 opaque-origin iframe 中执行，不具备外部网络、Node、Electron 桥或访问父页面 DOM 的权限。宿主只提供包资源、模型、边界和有限消息接口。原生 IPC 只接受主页面调用。
 
 应用与上游代码采用 AGPL-3.0-or-later。角色作者应在清单和 LICENSE 中注明自己的代码与素材许可；应用许可不改变独立素材的权利。大肥鱼贴图在上游 AGPL 授权之外，完整声明见 [第三方说明](../THIRD_PARTY_NOTICES.md)。
-
-[自主陪伴](companionship-contract.md)按词表组合有限日常，宿主负责动机、邀请和成长；角色包不持有这些权限。抚摸成长需要可信页面验证的真实轨迹，角色自行上报 touch 或预览动作不计入关系。当前任务神态／提醒动作仍优先。
-
-NPC 日常复用水平定点 `walk`、按身份 `stopWalk`、姿态、表情与合成音效；输入感知和调度由可信宿主管理。缺词或无移动能力的角色按其清单和 body 能力降级，详见[自主陪伴契约](companionship-contract.md)。

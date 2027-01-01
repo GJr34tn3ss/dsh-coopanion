@@ -22,7 +22,7 @@ try {
   await app.evaluate((_, options) => process.emit('message', {
     type: 'init', baseline: true, options,
     snapshot: { mood: 'idle', active: false, sessions: [], results: [] },
-  }), { size: 150, roam: false, companionship: 'off', notifications: false, bubbleDurationMs: 12000 });
+  }), { size: 150, roam: false, notifications: false, bubbleDurationMs: 12000 });
   await page.waitForSelector('#pet[data-display-revision]');
   const scale = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().scaleFactor);
   assert.equal(scale, Number(process.env.DSH_WINDOWS_EXPECT_SCALE ?? 1.25), 'Use real system scaling without a Chromium override');

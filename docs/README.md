@@ -13,7 +13,6 @@
 | 进程退出、有限恢复与临时状态 | [恢复契约](desktop-recovery-contract.md) |
 | 字号、阅读与输入状态保持 | [文字契约](text-readability-contract.md) |
 | 显示器归属、坐标与拖放切屏 | [多屏契约](multi-display-contract.md) |
-| NPC 日常、小窝、邀请与关系存档 | [自主陪伴契约](companionship-contract.md) |
 | 本地诊断、采样与资源报告 | [诊断契约](diagnostics-contract.md) |
 | 角色制作、API 2 与动作回退 | [角色接口](characters.md) |
 | 同包安装验证、npm 与 GitHub Release | [发布流程](releasing.md) |

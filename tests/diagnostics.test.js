@@ -7,16 +7,13 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Diagnostics } from '../src/diagnostics.ts';
-import { CompanionStore } from '../src/companion-store.ts';
 import { listDiagnostics, readDiagnostics, sanitizeSnapshot } from '../scripts/diagnostics-client.mjs';
-import { createDiagnosticCounters } from '../web/diagnostics.js';
 
 const fake = () => ({
   runtime: { generation: 1, visible: true, suspended: false },
-  store: { initialized: false, writable: false, failed: false, bytes: 0, revision: 0, recentCount: 0, characterCount: 0, invitations: 0, pending: 0 },
-  renderer: { mode: 'interactive', activity: 'idle', invitation: 'none', mood: 'idle', careUnavailable: false, hidden: false, hour: 12,
-    queues: { carePending: 0, pendingInteractions: 0, composerSessions: 0, chatTimers: 0, snoozing: 0, shownResults: 0, acknowledgedResults: 0 },
-    counts: { routines: { observe: 0, play: 0, rest: 0, greeting: 0 }, invitationsShown: 0, invitationsExpired: 0, invitationsAccepted: 0, invitationsLater: 0, invitationsQuiet: 0 }, heapBytes: 1, nodes: 1 },
+  renderer: { mood: 'idle', hidden: false, hour: 12,
+    queues: { pendingInteractions: 0, composerSessions: 0, chatTimers: 0, snoozing: 0, shownResults: 0, acknowledgedResults: 0 },
+    heapBytes: 1, nodes: 1 },
 });
 const build = { schema: 1, commit: 'a'.repeat(40), dirty: false, productDigest: 'b'.repeat(64) };
 async function fixture(run) {
@@ -42,7 +39,7 @@ it('publishes no endpoint by default, authenticates read-only access and withdra
   expect(await rawRead(endpoint, { headers: { Authorization: 'Bearer wrong' } })).toBe(403);
   expect(await rawRead(endpoint, { headers: { Authorization: 'Bearer ' + endpoint.token, Origin: 'null' } })).toBe(403);
   expect(f.reads()).toBe(0);
-  expect((await readDiagnostics(endpoint)).value.renderer.mode).toBe('interactive');
+  expect((await readDiagnostics(endpoint)).value.renderer.mood).toBe('idle');
   expect(f.reads()).toBe(1);
   if (process.platform !== 'win32') {
     expect((await stat(f.registry)).mode & 0o077).toBe(0);
@@ -61,43 +58,22 @@ it('collapses rapid toggles to the latest intent and changes sessions without re
   expect(after.instance).toBe(before.instance); expect(after.session).not.toBe(before.session);
   expect((await readdir(f.registry)).length).toBe(1);
 }));
-it('diagnostic reads never initialize or mutate a companion archive', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-inspect-')), directory = join(root, 'care');
-  const store = new CompanionStore(directory);
-  try {
-    expect(store.inspect()).toMatchObject({ initialized: false, pending: 0, bytes: 0 });
-    await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
-    await store.request({ type: 'read', characterId: 'whale' });
-    const before = store.inspect();
-    expect(before.pending).toBe(0); expect(before.recentCount).toBe(0);
-    expect(store.inspect()).toEqual(before);
-    await expect(readFile(join(directory, 'state.json'))).rejects.toMatchObject({ code: 'ENOENT' });
-  } finally { await store.close(); await rm(root, { recursive: true, force: true }); }
-});
 it('drops unrecognized text and credentials and rejects a wrong runtime identity', async () => fixture(async f => {
   await f.api.configure(true); const [endpoint] = await listDiagnostics(f.registry);
   const snapshot = await readDiagnostics(endpoint);
-  snapshot.value.renderer.npc = { phase: 'yield', reason: 'unknown', keyboard: 'unknown', targetValid: true, compact: true, keyboardBackend: 'x11', keyboardStatus: 'unsupported-session', text: 'private keyboard content' };
   snapshot.value.chat = 'private message'; snapshot.value.renderer.text = 'private draft'; snapshot.token = endpoint.token;
   const clean = sanitizeSnapshot(snapshot, endpoint);
-  expect(clean.value.renderer.npc).toEqual({ phase: 'yield', reason: 'unknown', keyboard: 'unknown', targetValid: true, compact: true, keyboardBackend: 'x11', keyboardStatus: 'unsupported-session' });
+  expect(clean.value.renderer).toEqual({ mood: 'idle', hidden: false, hour: 12,
+    queues: { pendingInteractions: 0, composerSessions: 0, chatTimers: 0, snoozing: 0, shownResults: 0, acknowledgedResults: 0 }, heapBytes: 1, nodes: 1 });
   expect(JSON.stringify(clean)).not.toContain('private');
-  snapshot.value.renderer.npc.keyboardStatus = 'private';
-  expect(() => sanitizeSnapshot(snapshot, endpoint)).toThrow('keyboard status');
+  expect(() => sanitizeSnapshot({ ...snapshot, value: { runtime: snapshot.value.runtime } }, endpoint)).toThrow('Invalid renderer diagnostics');
+  snapshot.value.renderer.mood = 'Private!';
+  expect(() => sanitizeSnapshot(snapshot, endpoint)).toThrow('renderer');
+  snapshot.value.renderer.mood = 'idle'; snapshot.value.renderer.queues.pendingInteractions = -1;
+  expect(() => sanitizeSnapshot(snapshot, endpoint)).toThrow('number');
   expect(JSON.stringify(clean)).not.toContain(endpoint.token);
   expect(() => sanitizeSnapshot({ ...snapshot, session: '0'.repeat(32) }, endpoint)).toThrow('identity');
 }));
-it('keeps activity counters fixed-size and clears them when diagnostics are disabled', () => {
-  const counters = createDiagnosticCounters();
-  counters.activity('play'); expect(counters.snapshot()).toBeNull();
-  counters.configure(true); counters.activity('play'); counters.activity('play'); counters.activity('idle'); counters.activity('rest');
-  counters.event('invitationsShown'); counters.event('private user text');
-  expect(counters.snapshot().routines).toEqual({ observe: 0, play: 1, rest: 1, greeting: 0 });
-  expect(counters.snapshot().invitationsShown).toBe(1);
-  counters.configure(false); counters.configure(true);
-  expect(counters.snapshot().invitationsShown).toBe(0);
-});
-
 it('keeps only fixed lifecycle state and counters, including events between reads', async () => fixture(async f => {
   await f.api.configure(true); const [endpoint] = await listDiagnostics(f.registry);
   const snapshot = await readDiagnostics(endpoint);

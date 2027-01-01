@@ -74,10 +74,6 @@ jobs:
       - run: npm run test:notification-ui
       - run: npm run test:hint-ui
       - run: npm run test:inbox-ui
-      - name: Verify native keyboard backend (synthetic X11 input only in managed display)
-        env:
-          DSH_KEYBOARD_TEST_X11_INPUT: ${{ runner.os == 'Linux' && '1' || '' }}
-        run: npm run test:keyboard-native
       - name: Verify native desktop with process logs
         timeout-minutes: 6
         env:
@@ -119,15 +115,9 @@ jobs:
             artifacts/browser-startup-*.json
             artifacts/text-scale-*.json
             artifacts/multi-display-*.json
-            artifacts/npc-drag-*.json
-            artifacts/keyboard-activity-native.json
-            artifacts/npc-life-*.json
-            artifacts/npc-life-*.png
-            artifacts/companionship-*.json
             artifacts/diagnostics-*.json
             artifacts/lifecycle-startup-*.json
             artifacts/lifecycle-shutdown-*.txt
-            artifacts/companionship-*.png
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -184,12 +174,7 @@ jobs:
           path: |
             artifacts/text-scale-*.json
             artifacts/multi-display-*.json
-            artifacts/keyboard-activity-native.json
-            artifacts/npc-life-*.json
-            artifacts/npc-life-*.png
-            artifacts/companionship-*.json
             artifacts/diagnostics-*.json
-            artifacts/companionship-*.png
             artifacts/text-scale-*.png
             artifacts/install-*.json
             artifacts/installed-*.png

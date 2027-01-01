@@ -189,47 +189,18 @@ it('defaults old configs to 100% and accepts only three independent text scales'
   } finally { await fiber.dispose(); await ctx.fiber.dispose(); }
 });
 
-it('ignores removed rhythm preferences without enabling autonomous activity or invitations', async () => {
-  expect(Config.dict).not.toHaveProperty('dailyRhythm');
-  for (const dailyRhythm of [false, true]) {
-    const config = Config({ dailyRhythm } as never);
-    expect(config.companionship.get()).toBe('off');
+it('ignores removed rhythm, companionship and home preferences without enabling extra activity', async () => {
+  const removed = ['dailyRhythm', 'companionship', 'npcHome', 'npcRange'];
+  for (const key of removed) expect(Config.dict).not.toHaveProperty(key);
+  for (const legacy of [{ dailyRhythm: false }, { dailyRhythm: true }, { companionship: 'interactive' }, { npcHome: .2, npcRange: .3 }]) {
+    const config = Config(legacy as never);
     const ctx = new Context(); ctx.provide('agents', { list: () => [] });
     const bridge = nativeBridge(), fiber = ctx.plugin(scope => mountPet(scope, config, bridge));
     try {
       await fiber.await(); await vi.waitFor(() => expect(bridge.start).toHaveBeenCalledOnce());
       const [options] = vi.mocked(bridge.start).mock.calls[0];
-      expect(options).not.toHaveProperty('dailyRhythm');
-      expect(options.companionship).toBe('off');
+      for (const key of removed) expect(options).not.toHaveProperty(key);
       expect(bridge.notify).not.toHaveBeenCalled();
     } finally { await fiber.dispose(); await ctx.fiber.dispose(); }
   }
-});
-
-it('companionship defaults off, validates its enum, and joins complete hot Host configuration', async () => {
-  expect(Config().companionship.get()).toBe('off');
-  for (const value of [true, 1, 'loud', {}]) expect(() => Config({ companionship: value as never })).toThrow();
-  const ctx = new Context(), config = Config({ autoStart: true }); ctx.provide('agents', { list: () => [] });
-  let companionship: 'off' | 'quiet' | 'interactive' = 'off'; config.companionship = { get: () => companionship };
-  const bridge = { ...nativeBridge(), configure: vi.fn() };
-  const fiber = ctx.plugin(scope => mountPet(scope, config, bridge));
-  try {
-    await fiber.await(); await vi.waitFor(() => expect(bridge.start).toHaveBeenCalledWith(expect.objectContaining({ companionship: 'off' }), expect.anything()));
-    for (const mode of ['quiet', 'interactive', 'off'] as const) { companionship = mode; ctx.emit('settings/document-updated', 'dsh-coopanion' as SettingsNamespace, 1); expect(bridge.configure).toHaveBeenLastCalledWith(expect.objectContaining({ companionship: mode })); }
-  } finally { await fiber.dispose(); await ctx.fiber.dispose(); }
-});
-
-
-it('persists relative NPC home/range and hot-syncs the complete options', async () => {
-  expect(Config().npcHome.get()).toBe(.85); expect(Config().npcRange.get()).toBe(.3);
-  for (const value of [0, 1, NaN, '0.4']) expect(() => Config({ npcRange: value as never })).toThrow();
-  const ctx = new Context(), config = Config({ autoStart: true, npcHome: .1, npcRange: .5 }); ctx.provide('agents', { list: () => [] });
-  let home = .1; config.npcHome = { get: () => home };
-  const bridge = { ...nativeBridge(), configure: vi.fn() }, fiber = ctx.plugin(scope => mountPet(scope, config, bridge));
-  try {
-    await fiber.await(); await vi.waitFor(() => expect(bridge.start).toHaveBeenCalledWith(expect.objectContaining({ npcHome: .1, npcRange: .5 }), expect.anything()));
-    home = .8; ctx.emit('settings/document-updated', 'dsh-coopanion' as SettingsNamespace, 1);
-    expect(bridge.configure).toHaveBeenLastCalledWith(expect.objectContaining({ npcHome: .8, npcRange: .5, roam: true }));
-    expect(bridge.start).toHaveBeenCalledOnce();
-  } finally { await fiber.dispose(); await ctx.fiber.dispose(); }
 });

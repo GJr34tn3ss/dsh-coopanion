@@ -323,28 +323,11 @@ try {
   assert.match(await readFile(join(profile, 'cordis.patch.yml'), 'utf8'), /size: 180/, 'native Host settings persist the size');
   assert.equal(await surface.getByRole('combobox', { name: '文字大小', exact: true }).inputValue(), '1', 'old installed config defaults to 100%');
   assert.equal(await surface.getByRole('switch', { name: '日常陪伴节奏', exact: true }).count(), 0);
-  assert.equal(await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).inputValue(), 'off');
+  assert.equal(await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).count(), 0);
   await petClick(page, {}, true);
   await page.locator('#message').fill('M4 installed draft');
-  await page.locator('#message').evaluate(n => { n.focus(); n.setSelectionRange(2, 7); window.npcInstalledFrame = document.querySelector('#body-layer iframe'); });
-  for (const companionship of ['quiet', 'interactive', 'off']) {
-    await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).selectOption(companionship);
-    await waitProfile(new RegExp('companionship: ' + companionship));
-    await page.waitForFunction(mode => document.querySelector('#companion-mode').value === mode, companionship);
-    // Profile persistence, native IPC and the official form subscription settle
-    // independently. Finish the visible update before changing this select again.
-    await settings.waitForFunction(mode => document.querySelector('#coopanion-companionship')?.value === mode, companionship);
-    assert.deepEqual(await page.locator('#message').evaluate(n => [n.value, n.selectionStart, n.selectionEnd, window.npcInstalledFrame === document.querySelector('#body-layer iframe')]), ['M4 installed draft', 2, 7, true], 'native hot preference preserves draft, selection and API 2 frame');
-  }
-  assert.equal(await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).inputValue(), 'off');
-  for (const [field, percent, fraction] of [['npcHome', 20, '0.2'], ['npcRange', 25, '0.25']]) {
-    const input = surface.locator('#coopanion-' + field);
-    await input.fill(String(percent)); await input.press('Enter');
-    await waitProfile(new RegExp(field + ': ' + fraction.replace('.', '[.]')));
-    assert.deepEqual(await page.locator('#message').evaluate(n => [n.value, n.selectionStart, n.selectionEnd, window.npcInstalledFrame === document.querySelector('#body-layer iframe')]), ['M4 installed draft', 2, 7, true]);
-  }
-  const p1Summary = await page.evaluate(() => window.dshPetBridge.companionship({ type: 'read', characterId: 'whale' }));
-  assert.equal(p1Summary.writable, true); assert.equal(p1Summary.relation.total, 0);
+  await page.locator('#message').evaluate(n => { n.focus(); n.setSelectionRange(2, 7); window.installedFrame = document.querySelector('#body-layer iframe'); });
+  assert.equal(await page.evaluate(() => 'companionship' in window.dshPetBridge), false);
   assert.equal(await surface.getByRole('switch', { name: '本地诊断', exact: true }).getAttribute('aria-checked'), 'false');
   assert.deepEqual(await listDiagnostics(environment.DSH_PET_TEST_DIAGNOSTICS_DIR), []);
   await surface.getByRole('switch', { name: '本地诊断', exact: true }).click();
@@ -355,7 +338,7 @@ try {
   const diagnosticSnapshot = await readDiagnostics(diagnosticEndpoint);
   assert.equal(diagnosticSnapshot.version, manifest.version);
   assert.ok(!JSON.stringify(diagnosticSnapshot).includes('M4 installed draft'));
-  assert.deepEqual(await page.locator('#message').evaluate(n => [n.value, n.selectionStart, n.selectionEnd]), ['M4 installed draft', 2, 7]);
+  assert.deepEqual(await page.locator('#message').evaluate(n => [n.value, n.selectionStart, n.selectionEnd, window.installedFrame === document.querySelector('#body-layer iframe')]), ['M4 installed draft', 2, 7, true], 'native hot preference preserves draft, selection and API 2 frame');
   await surface.getByRole('switch', { name: '本地诊断', exact: true }).click();
   await waitProfile(/diagnostics: false/);
   for (let attempt = 0; attempt < 100 && (await listDiagnostics(environment.DSH_PET_TEST_DIAGNOSTICS_DIR)).length; attempt++) await pause(50);
@@ -399,11 +382,10 @@ try {
   browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   const reopened = browser.contexts()[0].pages()[0];
   await reopened.waitForSelector('#pet[data-character=whale]');
-  assert.equal(await surface.locator('#coopanion-npcHome').inputValue(), '20');
-  assert.equal(await surface.locator('#coopanion-npcRange').inputValue(), '25');
+  assert.equal(await surface.locator('#coopanion-npcHome, #coopanion-npcRange').count(), 0);
   await reopened.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--size') === '180px');
   await reopened.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue('--text-scale') === '1.5');
-  await reopened.waitForFunction(() => document.querySelector('#companion-mode').value === 'off');
+  assert.equal(await reopened.locator('#companion-mode').count(), 0);
   await surface.getByRole('button', { name: '管理角色', exact: true }).click();
   await reopened.waitForSelector('#characters:not([hidden])');
   await surface.getByRole('switch', { name: '随 Harness 启动', exact: true }).click();
@@ -431,7 +413,7 @@ try {
   assert.equal(await surface.getByRole('spinbutton', { name: 'Character size', exact: true }).inputValue(), '180');
   assert.equal(await surface.getByRole('combobox', { name: 'Text size', exact: true }).inputValue(), '1.5');
   assert.equal(await surface.getByRole('switch', { name: 'Daily rhythm', exact: true }).count(), 0);
-  assert.equal(await surface.getByRole('combobox', { name: 'Companionship', exact: true }).inputValue(), 'off');
+  assert.equal(await surface.getByRole('combobox', { name: 'Companionship', exact: true }).count(), 0);
   await settings.screenshot({ path: join(project, 'artifacts', `settings-en-${version}.png`) });
   await settings.getByRole('button', { name: 'General', exact: true }).click();
   await settings.getByRole('button', { name: 'English', exact: true }).click();
@@ -442,8 +424,6 @@ try {
   assert.equal(await reopened.locator('#menu-name').textContent(), 'DeepSeek 大肥鱼');
   await waitProfile(/preference: zh/);
   await settings.getByRole('button', { name: '桌宠', exact: true }).click();
-  await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).selectOption('interactive');
-  await waitProfile(/companionship: interactive/);
   await stop(host); assert.equal(host.exitCode, 0, hostLog);
   await bootHost();
   await settings.goto(hostUrl);
@@ -451,9 +431,7 @@ try {
   await surface.getByTestId('pet-status').filter({ hasText: '已关闭' }).waitFor();
   assert.equal(await surface.getByRole('spinbutton', { name: '角色尺寸', exact: true }).inputValue(), '180');
   assert.equal(await surface.getByRole('combobox', { name: '文字大小', exact: true }).inputValue(), '1.5', 'full Host restart preserves text scale');
-  assert.equal(await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).inputValue(), 'interactive', 'full Host restart preserves companionship');
-  await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).selectOption('off');
-  await waitProfile(/companionship: off/); // Exercise recovery with autonomous activity disabled.
+  assert.equal(await surface.getByRole('combobox', { name: '自主陪伴', exact: true }).count(), 0);
   assert.equal(await surface.getByRole('switch', { name: '随 Harness 启动', exact: true }).getAttribute('aria-checked'), 'false');
   assert.equal(await surface.getByRole('switch', { name: '系统通知', exact: true }).getAttribute('aria-checked'), 'true');
   assert.equal(await surface.getByRole('switch', { name: '待处理请求补提醒', exact: true }).getAttribute('aria-checked'), 'false');
@@ -595,7 +573,6 @@ try {
   await stop(host);
   assert.equal(host.exitCode, 0, hostLog);
   await writeFile(join(project, 'artifacts', `multi-display-installed-${version}.json`), JSON.stringify({ dsh: version, sourceCommit, archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), platform: process.platform, arch: process.arch, physicalMultiDisplay: false, physicalMixedDpi: false, samples: textScaleSamples.map(({ size, textScale, display }) => ({ size, textScale, ...display })) }, null, 2) + '\n');
-  await writeFile(join(project, 'artifacts', `companionship-installed-${version}.json`), JSON.stringify({ dsh: version, sourceCommit, archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), platform: process.platform, arch: process.arch, defaultOff: true, removedRhythmIgnored: true, enumHotSync: true, draftSelectionAndFrame: true, nativeStoreIpc: p1Summary.writable, hostRestartPersistence: true, independentRuntime: false }, null, 2) + '\n');
   await writeFile(join(project, 'artifacts', `text-scale-installed-${version}.json`), JSON.stringify({ dsh: version, sourceCommit, archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), samples: textScaleSamples, oldConfigDefault: true, nativeRestart: true, hostRestart: true, englishLabel: true }, null, 2) + '\n');
   await writeFile(join(project, 'artifacts', `install-${version}.json`), JSON.stringify({ dsh: version, sourceCommit, archiveSha256: createHash('sha256').update(await readFile(archive)).digest('hex'), m3NativeRecovery: true, m2NativeContinuation: true, plugin: `${manifest.name}@${manifest.version}`, package: archive, installed: true, profileLoader: true, nativeWindow: true, customCharacter: true, builtinCharacterId: 'whale', sessionNotifications: true, multipleSessions: true, roundReplyWithoutGoalCelebration: true, notificationOpensSourceSession: true, nativeSettingsPage: true, darkTheme: true, closeAndRelaunch: true, hostRestartPersistence: true, autoStartDisabled: true, chineseAndEnglish: true, liveLocaleSwitch: true, automaticSystemLanguage: true, riskExemption: false, cleanShutdown: true }, null, 2) + '\n');
   console.log(`Installation smoke passed on DSH ${version}: admission, actual profile loader, native window, independent sessions, session navigation from notices, official settings UI, live persisted preferences, and reopening after native close.`);

@@ -5,11 +5,9 @@ const { readFileSync } = require('node:fs');
 const { Diagnostics } = require('../dist/diagnostics.cjs');
 const { z } = require('zod');
 const diagnosticCount = z.number().int().min(0).max(1000000000);
-const diagnosticCounts = z.object({ routines: z.object({ observe: diagnosticCount, play: diagnosticCount, rest: diagnosticCount, greeting: diagnosticCount }).strict(), invitationsShown: diagnosticCount, invitationsExpired: diagnosticCount, invitationsAccepted: diagnosticCount, invitationsLater: diagnosticCount, invitationsQuiet: diagnosticCount }).strict();
-const diagnosticRenderer = z.object({ npc: z.object({ phase: z.enum(['home', 'prepare', 'outbound', 'observe', 'return', 'yield', 'resume']), reason: z.enum(['none', 'disabled', 'input', 'unknown', 'pointer', 'work', 'user', 'lifecycle', 'geometry', 'capability']), keyboard: z.enum(['active', 'idle', 'unknown']), keyboardBackend: z.enum(['macos', 'windows', 'x11', 'none']).optional(), keyboardStatus: z.enum(['disabled', 'starting', 'available', 'unsupported-platform', 'unsupported-session', 'missing-dependency', 'failed', 'stale', 'unavailable', 'protocol-error']).optional(), targetValid: z.boolean(), compact: z.boolean() }).strict().optional(), mode: z.enum(['off', 'quiet', 'interactive']), activity: z.enum(['idle', 'observe', 'play', 'rest', 'greeting']), invitation: z.enum(['none', 'pending', 'shown']), mood: z.string().regex(/^[a-z-]{1,24}$/), careUnavailable: z.boolean(), hidden: z.boolean(), hour: z.number().int().min(0).max(23), queues: z.object({ carePending: diagnosticCount, pendingInteractions: diagnosticCount, composerSessions: diagnosticCount, chatTimers: diagnosticCount, snoozing: diagnosticCount, shownResults: diagnosticCount, acknowledgedResults: diagnosticCount }).strict(), counts: diagnosticCounts, heapBytes: z.number().min(0).max(Number.MAX_SAFE_INTEGER), nodes: diagnosticCount }).strict();
+const diagnosticRenderer = z.object({ mood: z.string().regex(/^[a-z-]{1,24}$/), hidden: z.boolean(), hour: z.number().int().min(0).max(23), queues: z.object({ pendingInteractions: diagnosticCount, composerSessions: diagnosticCount, chatTimers: diagnosticCount, snoozing: diagnosticCount, shownResults: diagnosticCount, acknowledgedResults: diagnosticCount }).strict(), heapBytes: z.number().min(0).max(Number.MAX_SAFE_INTEGER), nodes: diagnosticCount }).strict();
 const { randomBytes } = require('node:crypto');
 const { once } = require('node:events');
-const { CompanionStore, companionRequest } = require('../dist/companion-store.cjs');
 const { CharacterStore } = require('../dist/character-store.cjs');
 const { createPetServer } = require('../dist/figure-server.cjs');
 const { trayState, trayLocale } = require('./tray-state.cjs');
@@ -33,9 +31,8 @@ if (process.env.DSH_PET_TEST_DEBUG_PORT) {
   app.commandLine.appendSwitch('remote-debugging-port', process.env.DSH_PET_TEST_DEBUG_PORT);
 }
 const displayTest = process.env.DSH_PET_TEST_NO_SANDBOX === '1' && !!process.env.DSH_PET_TEST_DEBUG_PORT;
-const keyboardActivity = require('./keyboard-activity.cjs').createKeyboardActivity();
 const { initialLockState } = require('./lifecycle-state.cjs');
-let win, tray, options, lastFrame, poll, assetServer, characters, companions, displays, diagnostics, diagnosticRead, disposeAlwaysOnTop;
+let win, tray, options, lastFrame, poll, assetServer, characters, displays, diagnostics, diagnosticRead, disposeAlwaysOnTop;
 let lifecycle = { locks: 0, unlocks: 0, suspends: 0, resumes: 0 };
 const configureDiagnostics = () => {
   if (options?.diagnostics !== true) {
@@ -170,16 +167,15 @@ app.whenReady().then(async () => {
   const webRoot = join(__dirname, '../web');
   characters = new CharacterStore(join(app.getPath('userData'), 'figures-v2'), join(webRoot, 'upstream/whale'));
   const prefix = `/${randomBytes(24).toString('hex')}/`;
-  companions = new CompanionStore(join(app.getPath('userData'), 'companionship-v1'));
   const manifest = JSON.parse(readFileSync(join(__dirname, '../package.json'), 'utf8'));
   const build = JSON.parse(readFileSync(join(__dirname, '../dist/build-info.json'), 'utf8'));
   diagnostics = new Diagnostics({ registry: process.env.DSH_PET_TEST_DIAGNOSTICS_DIR ?? join(homedir(), '.dsh-coopanion', 'diagnostics'),
     profile: app.getPath('userData'), version: manifest.version, build,
     read: async () => ({ runtime: { generation, visible: !!win && !win.isDestroyed() && win.isVisible(), suspended, screenLocked, systemAsleep, lockStateKnown, lifecycle: { ...lifecycle } },
-      store: companions.inspect(), renderer: await readRendererDiagnostics() }),
+      renderer: await readRendererDiagnostics() }),
   });
   configureDiagnostics();
-  process.once('exit', () => { companions.release(); diagnostics.release(); });
+  process.once('exit', () => { diagnostics.release(); });
   assetServer = createPetServer({ webRoot, store: characters, prefix });
   assetServer.listen(0, '127.0.0.1'); await once(assetServer, 'listening');
   let characterOperation = Promise.resolve();
@@ -193,12 +189,6 @@ app.whenReady().then(async () => {
     return result;
   });
   const characterId = value => { if (typeof value !== 'string') throw new Error('无效的角色 id'); return value; };
-  characterCall('pet:companionship', async value => {
-    const request = companionRequest.parse(value);
-    if (request.type === 'remove') throw new Error('Unsupported companionship request');
-    await characters.load(request.characterId);
-    return companions.request(request);
-  });
   characterCall('pet:characters:list', () => characters.list());
   characterCall('pet:characters:load', value => characters.load(characterId(value)));
   characterCall('pet:characters:select', value => {
@@ -208,8 +198,6 @@ app.whenReady().then(async () => {
   characterCall('pet:characters:remove', async value => {
     const id = characterId(value); if (id === 'whale') throw new Error('内置角色不能删除');
     await characters.load(id);
-    const state = await companions.request({ type: 'read', characterId: id });
-    await companions.request({ type: 'remove', characterId: id, revision: state.revision, requestId: `remove-${id}-${Date.now()}` });
     return characters.remove(id);
   });
   characterCall('pet:characters:import', value => {
@@ -257,10 +245,8 @@ app.whenReady().then(async () => {
   if (desiredVisible) show(); else visibility();
   // Restore input when a click-through window misses movement, without repeatedly
   // overriding the renderer's newer pointer event with a stationary OS cursor.
-  let lastCursor, keyboardSentAt = -Infinity;
+  let lastCursor;
   const pollCursor = () => {
-    keyboardActivity.configure(!!options?.companionship && options.companionship !== 'off' && !!win && !win.isDestroyed() && win.isVisible() && !suspended);
-    if (performance.now() - keyboardSentAt >= 500) { keyboardSentAt = performance.now(); forward({ type: 'keyboard-activity', ...keyboardActivity.inspect() }); }
     if (!win || win.isDestroyed() || !win.isVisible()) return;
     const next = displays.cursor();
     if (!next || (next.x === lastCursor?.x && next.y === lastCursor?.y && next.revision === lastCursor?.revision)) return;
@@ -281,5 +267,5 @@ app.whenReady().then(async () => {
   if (process.connected) process.send(failure, () => app.exit(1)); else app.exit(1);
 });
 
-app.on('before-quit', () => { if (userClosed) process.send?.({ type: 'closed' }); disposeAlwaysOnTop?.(); clearInterval(poll); keyboardActivity.configure(false); if (diagnosticRead) { clearTimeout(diagnosticRead.timer); diagnosticRead.resolve(null); diagnosticRead = undefined; } diagnostics?.release(); void diagnostics?.close(); assetServer?.close(); tray?.destroy(); });
+app.on('before-quit', () => { if (userClosed) process.send?.({ type: 'closed' }); disposeAlwaysOnTop?.(); clearInterval(poll); if (diagnosticRead) { clearTimeout(diagnosticRead.timer); diagnosticRead.resolve(null); diagnosticRead = undefined; } diagnostics?.release(); void diagnostics?.close(); assetServer?.close(); tray?.destroy(); });
 app.on('window-all-closed', () => { userClosed = true; app.quit(); });

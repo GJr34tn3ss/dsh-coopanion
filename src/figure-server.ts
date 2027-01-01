@@ -2,7 +2,6 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { zipSync } from 'fflate';
-import { CompanionStore, companionRequest } from './companion-store.ts';
 import { CharacterStore, PACK_LIMIT, safePath } from './character-store.ts';
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.md': 'text/plain; charset=utf-8' };
@@ -32,7 +31,7 @@ async function sourceArchive(project: string): Promise<Uint8Array> {
 }
 
 /** Loopback asset host for the opaque-origin sandbox. Mutations require the trusted page's origin. */
-export function createPetServer({ webRoot, store, companions, prefix = '/' }: { webRoot: string; store: CharacterStore; companions?: CompanionStore; prefix?: string }) {
+export function createPetServer({ webRoot, store, prefix = '/' }: { webRoot: string; store: CharacterStore; prefix?: string }) {
   let operation = Promise.resolve();
   const server = createServer(async (req, res) => {
     // Accepted connections can deliver queued requests after close() has made
@@ -44,13 +43,6 @@ export function createPetServer({ webRoot, store, companions, prefix = '/' }: { 
       const path = decodeURIComponent(new URL(req.url!, origin).pathname);
       if (!path.startsWith(prefix)) { res.writeHead(404).end(); return; }
       const relative = path.slice(prefix.length);
-      if (relative === 'api/companionship' && companions) {
-        if (req.method !== 'POST' || req.headers.origin !== origin) { res.writeHead(403).end(); return; }
-        const request = companionRequest.parse(JSON.parse((await requestBytes(req, 8192)).toString('utf8')));
-        if (request.type === 'remove') throw new Error('Unsupported companionship request');
-        await store.load(request.characterId);
-        json({ ok: true, value: await companions.request(request) }); return;
-      }
       if (relative.startsWith('api/characters/')) {
         if (req.headers.origin && req.headers.origin !== origin) { res.writeHead(403).end(); return; }
         const command = relative.slice('api/characters/'.length);
@@ -66,7 +58,6 @@ export function createPetServer({ webRoot, store, companions, prefix = '/' }: { 
           if (command === 'remove') {
             if (data.id === 'whale') throw new Error('内置角色不能删除');
             await store.load(data.id);
-            if (companions) { const state = await companions.request({ type: 'read', characterId: data.id }); await companions.request({ type: 'remove', characterId: data.id, revision: state.revision, requestId: `remove-${data.id}-${Date.now()}` }); }
             return store.remove(data.id);
           }
           throw new Error('无效的角色操作');
@@ -94,6 +85,5 @@ export function createPetServer({ webRoot, store, companions, prefix = '/' }: { 
       json({ ok: false, error: String((error as Error).message).slice(0, 400) }, missing ? 404 : 400);
     }
   });
-  server.once('close', () => { void companions?.close(); });
   return server;
 }

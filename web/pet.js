@@ -1,10 +1,4 @@
-import { advanceRenderCadence } from './render-cadence.js';
 import { createLiveMouth } from './live-mouth.js';
-import { createDiagnosticCounters } from './diagnostics.js';
-import { createCompanionStroke } from './companion-touch.js';
-import { initialNpc, stepNpc, npcSpace } from './npc-life.js';
-import { initialCompanionship, stepCompanionship, companionshipMode } from './companionship.js';
-import { CompanionClient, browserCompanionship } from './companion-client.js';
 import { loadBody, knownScheme } from './upstream/body-host.js';
 import { createSfx } from './upstream/sound.js';
 import { createSpeech, replyPreview } from './speech.js';
@@ -21,7 +15,6 @@ const $ = id => document.getElementById(id);
 const native = window.dshPetBridge;
 const pet = $('pet'), bubble = $('bubble'), conversations = $('conversations'), chat = $('chat'), menu = $('menu'), characters = $('characters'), reader = $('reader');
 const interaction = $('interaction'), requests = $('requests');
-const companionInvitation = $('companion-invitation'), companionFeedback = $('companion-feedback');
 const panels = [conversations, chat, menu, characters, reader, requests];
 const noticeQueue = createNoticeQueue();
 let notificationState, currentNotice, interactionExpires = 0;
@@ -37,13 +30,11 @@ const library = native?.characters ?? browserCharacters;
 const sfx = createSfx({ storageKey: 'dsh-pet.sound.v2', volume: .35 });
 const nameIn = names => localizedText(names, notificationLocale());
 const wordName = (word, view = previewCharacter) => word.names?.[notificationLocale()]?.[0] ?? (view?.builtin ? uiCopy().words[word.id] : undefined) ?? nameIn(word.names)?.[0] ?? word.id;
-let npc = initialNpc(1), npcGeneration = 1, npcEvent, npcRelocated = false, keyboardActivity = 'unknown', keyboardAt = -Infinity, keyboardBackend = 'none', keyboardStatus = 'disabled', npcSoundUntil = 0, npcGeometry, npcGroundLayout, npcSeated = false;
-const homeMarker = document.createElement('div'); homeMarker.id = 'npc-home'; homeMarker.hidden = true; homeMarker.setAttribute('aria-hidden', 'true'); document.body.appendChild(homeMarker);
 let body, previewBody, previewCharacter, activeView, activeScheme, activeName = 'DeepSeek 大肥鱼', libraryState, libraryBusy = false;
 let appliedMood, appliedControls, speech, speechExpires = Infinity, pressing = false, dragStart, dragPoint, dragging = false, previewScheme = "", reducedNeedsStep = true;
-let options = { textScale: 1, size: 180, roam: true, companionship: 'off', notifications: true, bubbleDurationMs: 12000 };
+let options = { textScale: 1, size: 180, roam: true, notifications: true, bubbleDurationMs: 12000 };
 let snapshot = { mood: 'idle', text: '你好。点点我，或双击和我说话。', sessionId: null, sessions: [] };
-let x = innerWidth * .68, y = innerHeight - 155, hovered = false, asleep = false, toastTimer, noticeSession;
+let x = innerWidth * .68, y = innerHeight - 155, asleep = false, toastTimer, noticeSession;
 let cursorPoint, lastHit;
 let renderedSessionId = null, reactionUntil = 0, reactionMood, bubbleSession, trayKey, touchTimer, touchBlockedUntil = 0;
 let bubbleResult, readerResult, pendingOnly = false;
@@ -58,17 +49,12 @@ let attentionSnapshot = snapshot;
 const chatTimers = new Map();
 let draftSessionId;
 let pendingSessionId;
-let activityWords = [], actionRestorePending = false, localHour, hourCheckedAt = -Infinity;
-let companion = initialCompanionship(), companionAction, companionManualId, companionFeedbackUntil = 0, companionReadAt = 0;
-const companionStroke = createCompanionStroke();
-const diagnosticCounters = createDiagnosticCounters();
-const companionClient = new CompanionClient(native?.companionship ?? browserCompanionship, () => refreshCompanionCopy());
 const shownResults = new Set(), acknowledgedResults = new Set();
 let renderedLocale;
 let characterFeedback = { key: 'characterHint', args: [] };
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
 let reduced = motionPreference.matches;
-motionPreference.addEventListener('change', event => { reduced = event.matches; if (reduced && companion.active) companionAction = 'dismiss'; });
+motionPreference.addEventListener('change', event => { reduced = event.matches; });
 
 function send(action) {
   if (native) { native.action(action); return; }
@@ -120,7 +106,6 @@ function applyLocale() {
     $('interaction-title').textContent = value.title; $('interaction-preview').textContent = value.body;
   }
   if (toastNotice && !$('toast').hidden) { const value = appNoticeCopy(toastNotice, locale); $('toast-title').textContent = value.title; $('toast-body').textContent = value.body; }
-  refreshCompanionCopy();
   trayKey = undefined;
 }
 
@@ -131,7 +116,7 @@ function position() {
   const box = layout?.box;
   // Bounds are applied inside the figure frame. Reanchor once its new geometry arrives.
   if (resizeLayout && layout !== resizeLayout && box?.w > 0 && box?.h > 0) {
-    for (const panel of [bubble, interaction, companionInvitation, companionFeedback, ...panels, $('attention')]) panelAnchors.delete(panel);
+    for (const panel of [bubble, interaction, ...panels, $('attention')]) panelAnchors.delete(panel);
     resizeLayout = undefined;
   }
   if (box) {
@@ -145,7 +130,7 @@ function position() {
     pet.style.cursor = layout.cursor || 'grab';
   }
   const anchor = layout?.bubble ?? { x: x + options.size / 2, y };
-  for (const panel of [bubble, interaction, companionInvitation, companionFeedback, ...panels]) {
+  for (const panel of [bubble, interaction, ...panels]) {
     if (panel.hidden) { panelAnchors.delete(panel); continue; }
     if (!panelAnchors.has(panel)) panelAnchors.set(panel, { ...anchor });
     const panelAnchor = panelAnchors.get(panel);
@@ -227,116 +212,6 @@ function react(mood) { reactionMood = mood; reactionUntil = performance.now() + 
 function act(actor, pack, word) {
   if (pack?.vocab.some(w => w.id === word) && (!actor.words || actor.words.includes(word))) actor.do(word);
 }
-function refreshCompanionCopy() {
-  const copy = uiCopy(), summary = companionClient.summary;
-  const text = options.companionship === 'off' ? copy.companionDisabled : companionClient.error ? copy.companionUnavailable : summary?.relation.unlocked ? copy.companionFamiliar : summary?.relation.total ? copy.companionProgress(summary.relation.total) : copy.companionNew;
-  if ($('companion-status').textContent !== text) $('companion-status').textContent = text;
-  if ($('companion-mode').value !== options.companionship) $('companion-mode').value = options.companionship;
-  const disabled = options.companionship === 'off' || !!companion.active?.manual;
-  if ($('companion-play').disabled !== disabled) $('companion-play').disabled = disabled;
-  const hidden = !summary?.invitation.quiet && !(summary?.invitation.laterUntil > Date.now());
-  if ($('companion-resume').hidden !== hidden) $('companion-resume').hidden = hidden;
-}
-function companionBlocked(manual, mood, readingAttention, active) {
-  const runtime = notificationState?.runtime, layout = body?.layout;
-  return active || mood !== 'idle' || pendingRequests().length > 0 || userInputOccupied() || !interaction.hidden || readingAttention ||
-    [...composer.sessions.values()].some(s => !!s.text.trim() || s.phase === 'sending') || pressing || dragging || asleep ||
-    !layout || ['air', 'drag', 'crouch'].includes(layout.mode) || layout.busy && !companion.active || hovered && !manual ||
-    document.hidden || !!runtime && (runtime.phase !== 'running' || !runtime.visible || runtime.suspended);
-}
-function companionMessage(text, now = performance.now()) {
-  companionFeedback.textContent = text; companionFeedback.hidden = false; companionFeedbackUntil = now + 3000; panelAnchors.delete(companionFeedback);
-}
-function updateCompanion(now, mood, readingAttention, active) {
-  const mode = options.companionship;
-  if (mode === 'off' && companion.mode === 'off') return;
-  if (now < hourCheckedAt || now - hourCheckedAt >= 1000) { localHour = new Date().getHours(); hourCheckedAt = now; }
-  const manual = companionAction === 'play' || companion.active?.manual;
-  // A poke's short expression is presentation, not a busy Host session.
-  const blocked = companionBlocked(manual, manual ? sessionActivity(attentionSnapshot).mood : mood, readingAttention, active);
-  const summary = companionClient.summary;
-  const eligible = !!summary?.writable && !companionClient.error && summary.invitation.remaining > 0 && !summary.invitation.quiet && Date.now() >= summary.invitation.laterUntil;
-  const inputQuiet = keyboardActivity !== 'idle' || performance.now() - keyboardAt > 2500;
-  const result = stepCompanionship(companion, { mode, now, hour: localHour, words: activityWords, occupied: blocked, motionBusy: !!body?.layout?.moving, automatic: options.roam && !reduced && !inputQuiet && !['pointer', 'work'].includes(npc.reason), eligible: eligible && !npc.walkId, unlocked: summary?.relation.unlocked, action: companionAction });
-  if (result.showInvitation) diagnosticCounters.event('invitationsShown');
-  if (result.hideInvitation && companion.invitation === 'shown' && now >= companion.invitationUntil) diagnosticCounters.event('invitationsExpired');
-  companionAction = undefined; companion = result.state;
-  diagnosticCounters.activity(companion.active?.kind ?? 'idle');
-  pet.dataset.companionship = mode; pet.dataset.companionActivity = companion.active?.kind ?? 'idle';
-  if (result.hideInvitation || mode === 'off') companionInvitation.hidden = true;
-  if (result.release) {
-    if (!result.completed) companionManualId = undefined;
-    if (!pressing && !dragging && !['air', 'drag', 'crouch'].includes(body?.layout?.mode)) act(body, activeView, 'stand');
-    appliedMood = undefined; actionRestorePending = true; reducedNeedsStep = true;
-  }
-  if (result.word && !reduced) { act(body, activeView, result.word); reducedNeedsStep = true; }
-  if (result.showInvitation) { companionInvitation.hidden = false; panelAnchors.delete(companionInvitation); }
-  if (result.reserveInvitation) {
-    const epoch = companionClient.epoch;
-    void companionClient.request('invite').then(receipt => { if (epoch === companionClient.epoch && companion.invitation === 'pending') companionAction = receipt?.applied ? 'reserved' : 'failed'; });
-  }
-  if (result.completed && companionManualId) {
-    const id = companionManualId; companionManualId = undefined;
-    companionMessage(uiCopy().companionPlayed, now); void companionClient.request('play', id);
-  }
-  // A stroke necessarily hovers the pet. Keep its feedback visible while still
-  // yielding to work, reading, input and physical interaction.
-  if (companionBlocked(true, sessionActivity(attentionSnapshot).mood, readingAttention, active) || mode === 'off' || now >= companionFeedbackUntil) companionFeedback.hidden = true;
-  if (mode !== 'off' && activeView && now >= companionReadAt) { companionReadAt = now + 60000; void companionClient.request('read'); }
-  refreshCompanionCopy();
-}
-function updateNpc(now, active, readingAttention) {
-  const runtime = notificationState?.runtime, layout = body?.layout;
-  const lifecycle = document.hidden || !!runtime && (runtime.phase !== 'running' || !runtime.visible || runtime.suspended);
-  const user = userInputOccupied() || !interaction.hidden || readingAttention || hovered || pressing || dragging || asleep ||
-    [...composer.sessions.values()].some(s => !!s.text.trim() || s.phase === 'sending') || !!companion.active || !!companion.invitation ||
-    !layout || layout.busy || ['air', 'drag', 'crouch', 'sleep'].includes(layout.mode);
-  const keyboard = performance.now() - keyboardAt <= 2500 ? keyboardActivity : 'unknown';
-  const geometryReady = !native?.nativeGeometry || displayGeometry && innerWidth === displayGeometry.contentBounds.width && innerHeight === displayGeometry.contentBounds.height;
-  if (!geometryReady && performance.now() - geometryRequestedAt >= 1000) {
-    geometryRequestedAt = performance.now(); native?.requestGeometry?.();
-  }
-  // A held body's x stays at its old foot anchor while box follows the pointer.
-  // Only grounded frames describe a footprint relative to the same anchor.
-  if (layout && !layout.busy && !['air', 'drag', 'crouch'].includes(layout.mode)) npcGroundLayout = layout;
-  const space = geometryReady ? npcSpace({ width: innerWidth, layout: npcGroundLayout, size: options.size, home: options.npcHome, range: options.npcRange }) : null;
-  if (space) space.key += ':' + (displayGeometry?.revision ?? 0);
-  npcGeometry = space;
-  const result = stepNpc(npc, { enabled: options.companionship !== 'off' && options.roam && !reduced,
-    now, space, keyboard, pointer: cursorPoint, layout, words: activityWords, event: npcEvent, relocated: npcRelocated, user, lifecycle,
-    work: active || performance.now() < npcWorkUntil, quiet: pendingRequests().length > 0 || ['waiting', 'error'].includes(sessionActivity(attentionSnapshot).mood), canWalk: activeView?.can?.walk === true && localHour >= 7 && localHour < 22 });
-  npcEvent = undefined; npcRelocated = false; npc = result.state;
-  if (result.stop) body?.stopWalk(result.stop);
-  if (result.word && !user && !active) { if (result.word === 'sit') npcSeated = true; else if (result.word === 'stand') npcSeated = false; npcSoundUntil = performance.now() + 3500; act(body, activeView, result.word); }
-  if (npcSeated && npc.reason === 'disabled' && !user && layout?.mode === 'sit') { act(body, activeView, 'stand'); npcSeated = false; }
-  if (result.place !== undefined) body?.place(result.place, result.place > innerWidth / 2 ? -1 : 1);
-  if (result.walk) { npcSoundUntil = performance.now() + 3500; body?.walk(result.walk.x, false, result.walk.id); }
-  pet.dataset.npcPhase = npc.phase; pet.dataset.npcReason = npc.reason;
-  homeMarker.hidden = !space || options.companionship === 'off' || !options.roam || lifecycle || reduced;
-  if (space) { homeMarker.style.left = `${space.home}px`; homeMarker.style.width = `${Math.min(70, options.size * .4)}px`; }
-}
-let npcWorkUntil = 0;
-function attentionToWork() { npcWorkUntil = performance.now() + 12000; }
-function startCompanionPlay() {
-  closePanels();
-  const activity = sessionActivity(attentionSnapshot);
-  if (options.companionship === 'off' || companionBlocked(true, activity.mood, false, activity.active)) { companionMessage(uiCopy().companionBusy); return; }
-  if (!companionInvitation.hidden) diagnosticCounters.event('invitationsAccepted');
-  companionInvitation.hidden = true; companionAction = 'play'; companionManualId = crypto.randomUUID();
-  companionMessage(uiCopy().companionPlaying); updateMood();
-  if (!companion.active?.manual) { companionManualId = undefined; companionMessage(uiCopy().companionNoActivity); }
-}
-$('companion-play').onclick = startCompanionPlay;
-$('companion-accept').onclick = startCompanionPlay;
-for (const [id, type] of [['companion-later', 'later'], ['companion-quiet', 'quiet']]) $(id).onclick = () => {
-  diagnosticCounters.event(type === 'later' ? 'invitationsLater' : 'invitationsQuiet');
-  companionAction = type; companionInvitation.hidden = true; void companionClient.request(type); updateMood();
-};
-$('companion-resume').onclick = () => { void companionClient.request('resume'); };
-$('companion-mode').onchange = event => {
-  const value = companionshipMode(event.target.value);
-  if (native) send({ type: 'preference', field: 'companionship', value }); else { applyOptions({ companionship: value }); updateMood(); }
-};
 function updateMood() {
   // Event callbacks and animation frames must share one live monotonic clock.
   // A requestAnimationFrame timestamp can predate an already processed click.
@@ -348,18 +223,18 @@ function updateMood() {
   pet.dataset.mood = mood;
   if (!body) return;
   const dialogOpen = panels.some(p => !p.hidden);
-  const readingAttention = !$('attention').hidden && ($('attention').matches(':hover') || document.activeElement === $('attention'));
-  updateCompanion(now, mood, readingAttention, active);
-  updateNpc(now, active, readingAttention);
-  if (mood !== appliedMood && !npc.walkId && !companion.active && !body.layout?.busy && (!actionRestorePending || !pressing && !dragging)) {
+  const geometryReady = !native?.nativeGeometry || displayGeometry && innerWidth === displayGeometry.contentBounds.width && innerHeight === displayGeometry.contentBounds.height;
+  if (!geometryReady && now - geometryRequestedAt >= 1000) {
+    geometryRequestedAt = now; native?.requestGeometry?.();
+  }
+  if (mood !== appliedMood && !body.layout?.busy) {
     reducedNeedsStep = true;
     if (mood !== 'sleeping' && (appliedMood === 'sleeping' || ['sleep', 'sit'].includes(body.layout?.mode))) act(body, activeView, 'stand');
     const word = { idle: 'neutral', thinking: 'thinking', talking: 'neutral', working: 'determined', waiting: 'worried', happy: 'happy', error: 'sad', sleeping: 'sleep' }[mood];
     if (word) act(body, activeView, word);
     appliedMood = mood;
-    actionRestorePending = false;
   }
-  const controls = { roam: 'off', dialogOpen: dialogOpen || !interaction.hidden, thinking: mood === 'thinking', thoughtShown: false, expression: { thinking: 'thinking', talking: 'determined', working: 'determined', waiting: 'worried', error: 'sad' }[mood] ?? (npc.reason === 'none' && !userInputOccupied() && activityWords.includes(npc.emotion) ? npc.emotion : null), listening: !chat.hidden && !active };
+  const controls = { roam: 'off', dialogOpen: dialogOpen || !interaction.hidden, thinking: mood === 'thinking', thoughtShown: false, expression: { thinking: 'thinking', talking: 'determined', working: 'determined', waiting: 'worried', error: 'sad' }[mood] ?? null, listening: !chat.hidden && !active };
   const key = JSON.stringify(controls);
   if (key !== appliedControls) { body.set(controls); appliedControls = key; }
   $('toggle-roam').setAttribute('aria-checked', String(options.roam));
@@ -540,19 +415,17 @@ $('interaction-open').onclick = () => openSession(currentNotice?.sessionId);
 $('interaction-pending').onclick = () => openRequests(false);
 
 function applyOptions(value) {
-  const previousSize = options.size, previousCompanionship = options.companionship;
-  options = { ...options, ...value, companionship: Object.hasOwn(value ?? {}, 'companionship') ? companionshipMode(value.companionship) : options.companionship, textScale: Object.hasOwn(value ?? {}, 'textScale') ? textScale(value.textScale) : options.textScale };
-  diagnosticCounters.configure(options.diagnostics === true);
+  const previousSize = options.size;
+  options = { ...options, ...value, textScale: Object.hasOwn(value ?? {}, 'textScale') ? textScale(value.textScale) : options.textScale };
   document.documentElement.style.setProperty('--size', `${options.size}px`);
   document.documentElement.style.setProperty('--text-scale', String(options.textScale));
-  if (options.companionship !== previousCompanionship && activeView) { void companionClient.load(activeView.id); companionReadAt = performance.now() + 60000; }
   if (options.size !== previousSize) body?.set({ bounds: bounds() });
   // Keep DOM, captured reader result, composer, speech and expiry clocks intact.
   position();
 }
 // Font reflow and async Markdown/locale layout changes need fresh panel bounds.
 const panelResize = new ResizeObserver(() => position());
-for (const panel of [bubble, interaction, companionInvitation, companionFeedback, ...panels, $('attention')]) panelResize.observe(panel);
+for (const panel of [bubble, interaction, ...panels, $('attention')]) panelResize.observe(panel);
 
 function receive(message) {
   if (!message || typeof message !== 'object') return;
@@ -566,28 +439,19 @@ function receive(message) {
       pet.dataset.hostReady = 'true';
       body?.set({ bounds: bounds() }); render(); break;
     case 'configure': {
-      const changed = Object.keys(message.options ?? {}).some(key => !['textScale', 'size', 'companionship', 'diagnostics', 'npcHome', 'npcRange'].includes(key) && options[key] !== message.options[key]);
+      const changed = Object.keys(message.options ?? {}).some(key => !['textScale', 'size', 'diagnostics'].includes(key) && options[key] !== message.options[key]);
       applyOptions(message.options);
       if (changed) render();
       else updateMood();
       break;
     }
-    case 'keyboard-activity':
-      if (['idle', 'active', 'unknown'].includes(message.value)) {
-        keyboardActivity = message.value; keyboardAt = performance.now();
-        keyboardBackend = ['macos', 'windows', 'x11', 'none'].includes(message.backend) ? message.backend : 'none';
-        keyboardStatus = ['disabled', 'starting', 'available', 'unsupported-platform', 'unsupported-session', 'missing-dependency', 'failed', 'stale', 'unavailable', 'protocol-error'].includes(message.status) ? message.status : 'unavailable';
-      }
-      break;
     case 'diagnostics-read':
       if (options.diagnostics === true && typeof message.requestId === 'string' && /^[a-f0-9]{32}$/.test(message.requestId)) {
         native?.diagnosticsRespond?.({ requestId: message.requestId, value: {
-          npc: { phase: npc.phase, reason: npc.reason, keyboard: performance.now() - keyboardAt <= 2500 ? keyboardActivity : 'unknown', keyboardBackend, keyboardStatus: performance.now() - keyboardAt <= 2500 ? keyboardStatus : 'stale', targetValid: !!npcGeometry && npc.target !== null && npc.target >= npcGeometry.min - .01 && npc.target <= npcGeometry.max + .01, compact: false },
-          mode: options.companionship, activity: companion.active?.kind ?? 'idle', invitation: companion.invitation ?? 'none',
-          mood: sessionActivity(attentionSnapshot).mood, careUnavailable: !!companionClient.error, hidden: document.hidden, hour: new Date().getHours(),
-          queues: { carePending: companionClient.pending, pendingInteractions: pendingRequests().length, composerSessions: composer.sessions.size,
+          mood: sessionActivity(attentionSnapshot).mood, hidden: document.hidden, hour: new Date().getHours(),
+          queues: { pendingInteractions: pendingRequests().length, composerSessions: composer.sessions.size,
             chatTimers: chatTimers.size, snoozing: snoozing.size, shownResults: shownResults.size, acknowledgedResults: acknowledgedResults.size },
-          counts: diagnosticCounters.snapshot(), heapBytes: performance.memory?.usedJSHeapSize ?? 0, nodes: document.getElementsByTagName('*').length,
+          heapBytes: performance.memory?.usedJSHeapSize ?? 0, nodes: document.getElementsByTagName('*').length,
         } });
       }
       break;
@@ -599,7 +463,6 @@ function receive(message) {
       break;
     case 'characters': $('open-characters').click(); break;
     case 'snapshot': {
-      if (JSON.stringify((message.snapshot.sessions ?? []).map(s => [s.id, s.revision, s.mood])) !== JSON.stringify((snapshot.sessions ?? []).map(s => [s.id, s.revision, s.mood]))) attentionToWork();
       const next = { ...message.snapshot, results: message.snapshot.results ?? snapshot.results ?? [] };
       // Read/status responses queued before a local selection still carry the
       // previous target. Hold the user's choice until Host confirms it or the
@@ -617,7 +480,6 @@ function receive(message) {
       const value = message.snapshot;
       if (!value || value.protocol !== 1 || !Array.isArray(value.interactions)) break;
       if (notificationState && value.runtime.generation !== notificationState.runtime.generation) { noticeQueue.clear(); interaction.hidden = true; currentNotice = undefined; snoozing.clear(); }
-      if (notificationState && value.runtime.generation === notificationState.runtime.generation && pendingInteractions(value).some(item => !pendingRequests().some(old => old.id === item.id))) attentionToWork();
       // A hint is bound to the native generation that accepted it: a newer one
       // retires it, while a stale re-sent snapshot must not withdraw it.
       if (toastGeneration !== undefined && value.runtime.generation > toastGeneration) hideToast();
@@ -634,7 +496,6 @@ function receive(message) {
       renderRequests(); break;
     }
     case 'notice': {
-      attentionToWork();
       if (!options.notifications) break;
       if (message.notice.category && message.notice.id) {
         if (notificationState && (notificationState.runtime.phase !== 'running' || !notificationState.runtime.visible || notificationState.runtime.suspended)) break;
@@ -722,7 +583,6 @@ pet.addEventListener('pointerup', release); pet.addEventListener('pointercancel'
 // The upstream body owns poke, stroke, wake, grab and drop. Respond to its
 // authenticated touch events instead of layering an unrelated random click on top.
 function onBody(kind, detail) {
-  if (['arrived', 'interrupted'].includes(kind) && Number.isSafeInteger(detail.walkId) && detail.walkId > 0 && detail.walkId === npc.walkId) { npcEvent = { kind, walkId: detail.walkId }; return; }
   if (kind !== 'touch') return;
   if (detail.kind === 'grab') {
     clearTimeout(touchTimer);
@@ -744,7 +604,6 @@ function onBody(kind, detail) {
 pet.addEventListener('dblclick', openChat);
 pet.addEventListener('keydown', event => { if (event.target === pet && ['Enter', ' '].includes(event.key)) { event.preventDefault(); openChat(); } });
 pet.addEventListener('contextmenu', event => { event.preventDefault(); clearTimeout(touchTimer); const open = menu.hidden; panels.forEach(p => { p.hidden = true; }); bubble.hidden = true; menu.hidden = !open; interaction.hidden = true; updateMood(); position(); if (!menu.hidden) $('open-characters').focus(); });
-pet.addEventListener('pointerenter', () => { hovered = true; }); pet.addEventListener('pointerleave', () => { hovered = false; });
 $('chat-current').onclick = openConversations;
 $('menu-chat').onclick = openChat;
 $('menu-close').onclick = closePanels;
@@ -846,11 +705,8 @@ document.addEventListener('pointermove', event => {
   const point = { x: event.clientX, y: event.clientY, t: event.timeStamp };
   if (pressing) dragPoint = point;
   if (pressing && !dragging && Math.hypot(point.x - dragStart.x, point.y - dragStart.y) > 6) {
-    dragging = true; npcRelocated = true; clearTimeout(touchTimer); closePanels(); bubble.hidden = true;
+    dragging = true; clearTimeout(touchTimer); closePanels(); bubble.hidden = true;
   }
-  const activity = sessionActivity(attentionSnapshot);
-  const canCare = options.companionship !== 'off' && !activity.active && activity.mood === 'idle' && !pendingRequests().length && !userInputOccupied() && !asleep && interaction.hidden && ['idle', 'look', 'sit'].includes(body?.layout?.mode);
-  if (companionStroke.move(point, { trusted: event.isTrusted, over: canCare && !!body?.hit(point), pressing, now: performance.now() })) { void companionClient.request('pet'); companionMessage(uiCopy().companionPetThanks); }
   body?.pointer('move', point); hit(point.x, point.y);
 });
 document.addEventListener('pointerleave', () => {
@@ -877,7 +733,7 @@ addEventListener('resize', resizeStage);
 $('toggle-sound').onclick = () => { sfx.set(!sfx.isOn()); updateMood(); };
 
 
-let last = performance.now(), companionCadence = { at: -Infinity, elapsed: 0 };
+let last = performance.now();
 function animate(now) {
   const dt = Math.min((now - last) / 1000, .05); last = now;
   for (const [id, pending] of snoozing) if (now >= pending.expiresAt) { snoozing.delete(id); $('request-feedback').textContent = notificationCopy(notificationLocale()).unavailable; renderRequests(); }
@@ -889,14 +745,8 @@ function animate(now) {
   presentNextNotice();
   updateMood();
   if (liveMouth.pulse(now, !reduced && !document.hidden && pet.dataset.mood === 'talking')) body?.talk();
-  // Only P1's fully idle pose renders at 30fps. Work and input retain the original cadence.
-  // Accumulate real dt so rendering fewer frames never slows physics.
-  const companionIdle = options.companionship !== 'off' && pet.dataset.mood === 'idle' && !companion.active && !hovered && !pressing && !dragging && !reducedNeedsStep && body?.layout && !body.layout.moving && !userInputOccupied() && ![...composer.sessions.values()].some(s => !!s.text.trim() || s.phase === 'sending') && interaction.hidden && companionInvitation.hidden;
-  companionCadence = advanceRenderCadence(companionCadence, now, dt, companionIdle);
-  if (companionCadence.paint) {
-    body?.tick(reduced && !reducedNeedsStep && !pressing && !['air', 'drag', 'wake'].includes(body.layout?.mode) ? 0 : companionCadence.dt);
-    reducedNeedsStep = false;
-  }
+  body?.tick(reduced && !reducedNeedsStep && !pressing && !['air', 'drag', 'wake'].includes(body.layout?.mode) ? 0 : dt);
+  reducedNeedsStep = false;
   if (!characters.hidden || libraryBusy) previewBody?.tick(reduced ? 0 : dt);
   if (speech && !bubble.hidden) {
     if (reduced) speech.finish(); else speech.step(dt);
@@ -952,20 +802,15 @@ else {
 
 async function setCharacter(view, scheme = '') {
   const next = await loadBody({ layer: $('body-layer'), pack: view, start: { x: body?.layout?.x ?? innerWidth * .68, facing: body?.layout?.facing ?? 1, scheme }, theme: 'light', bounds: bounds(),
-    onSound: (name, kind, ...args) => { if (!(options.companionship !== 'off' && (npc.walkId || performance.now() < npcSoundUntil) && !companion.active && sessionActivity(attentionSnapshot).mood === 'idle' && performance.now() >= npcWorkUntil && !pressing && !dragging && !hovered && !userInputOccupied() && !sessionActivity(attentionSnapshot).active)) sfx.play(name, kind, ...args); },
+    onSound: (name, kind, ...args) => sfx.play(name, kind, ...args),
     onEvent: (kind, detail) => { if (body === next) onBody(kind, detail); },
     onError: error => { characterStatus('bodyError', error.message); if (body === next && view.id !== BUILTIN_ID) void restoreBuiltin(); },
   });
-  if (npc.walkId) body?.stopWalk(npc.walkId);
-  npc = initialNpc(++npcGeneration); npcEvent = undefined; npcRelocated = false; npcGeometry = undefined; npcGroundLayout = undefined; npcSeated = false;
-  companionStroke.reset(); companion = initialCompanionship(); companionAction = companionManualId = undefined; companionInvitation.hidden = companionFeedback.hidden = true;
   body?.dispose(); body = next; body.set({ bounds: bounds() }); activeView = view; activeScheme = knownScheme(view, scheme); activeName = nameIn(view.name);
-  actionRestorePending = false; activityWords = view.vocab.map(w => w.id).filter(w => next.words?.includes(w)); hourCheckedAt = -Infinity;
   // A new body has not reported its geometry yet. Retire the previous body's
   // input region until position() receives the new body's first frame.
   pet.hidden = true; delete pet.dataset.mode; delete pet.dataset.pressing;
   appliedMood = appliedControls = undefined;
-  if (options.companionship !== 'off') { void companionClient.load(view.id); companionReadAt = performance.now() + 60000; } else { companionClient.epoch++; companionClient.characterId = view.id; companionClient.summary = null; }
   sfx.usePack(view.base, view.sounds);
   pet.dataset.character = view.id; pet.dataset.scheme = activeScheme;
   applyAppearance();

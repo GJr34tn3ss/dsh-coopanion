@@ -22,12 +22,6 @@ macOS CI 固定使用 `macos-15` Apple Silicon 标准 runner。原生测试和�
 
 CI 的测试和安装矩阵共用 Chromium 准备步骤，限时十分钟。Ubuntu runner 提供官方 HTTPS 镜像时，跳过曾卡住依赖安装的 Azure APT 镜像。快速抛掷回归用 Chromium 的指针事件时间戳固定最后一段手势的速度，保留真实指针捕获、角色物理和抛掷断言。失败时也上传角色收到的指针输入和触摸事件。
 
-真实轻抚回归在角色宽度的 20%／80% 位置间往返，保持每次十八个可信移动，避免窄幅轨迹在输入调度迟缓时衰减为无效手势。伪造事件拒绝、二十次反馈、增长冷却、500 ms 响应和原有等待期限继续检查，产品判定规则不变。
-
-帧时间戳先于点击事件的回归使用角色已有的 `happy → nod → neutral` 短配方，专门检查时钟顺序、完成前不增长及完成后只增长一次。长舞蹈在低帧率下的物理播放可能合法超过该用例的十秒等待；长配方的完成、打断和增长仍由其他陪伴回归覆盖。产品二十秒活动期限及所有测试等待期限不变。
-
-完成、打断与存档回归保留默认 `happy → dance → neutral` 长配方。该用例使用调度虚拟时钟，并通过 API 2 补充有效 `tick` 输入推进真实角色物理；每次等待输入处理回执，再读取角色实际报告的 `moving`。额外物理输入最多 400 × 50ms，回执与进度检查仍保留原十秒等待。角色实现、真实布局／事件及存档服务共同参与验证；渲染帧率与交互延迟继续由真实时间用例检查。
-
 CI 测试沙箱参数仅供隔离实例；普通安装保留 Chromium sandbox 与 contextIsolation，关闭 Node integration。测试通知适配器和模型答复器属于受控边界，不能代替通知中心实机送达或真实模型会话验收。
 
 通知单元、Host 契约和同包安装探针通过 Cordis 插件生命周期挂载并等待 `UserQuestionService`；使用实际审批服务的探针也等待 `ApprovalService`，再读取相关投影。DSH 0.2.2 把投影注册移到了 `Service.init`，仅调用构造函数无法代表已就绪的真实服务。模拟 Agent 提供当前 SDK 的 `model` 和 `wake()` 接口；原有身份、continued 状态、精确答复和卸载断言保持不变。
@@ -40,37 +34,20 @@ CI 测试沙箱参数仅供隔离实例；普通安装保留 Chromium sandbox �
 |---|---|
 | 完成、通知与请求结算 | `npm test`、`test:n0`、`test:notification-ui`；宿主接口检查由安装入口执行 |
 | 同进程插件临时提示 | `npm test`、`test:hint-ui`；检查临时气泡、来源身份及可见性撤下，保持独立通知结算 |
-| 聊天、收件箱、字号、多屏、NPC 日常 | `test:inbox-ui`；会话与字号浏览器用例串行，初始化失败保留有界状态、控制台与截图 |
-| NPC 配置 | `tests/npc-controls-ui.mjs`：关闭许可、quiet／interactive、热切状态保持与禁用上游随机漫游 |
+| 聊天、收件箱、字号、多屏 | `test:inbox-ui`；会话与字号浏览器用例串行，初始化失败保留有界状态、控制台与截图 |
 | 异常查看与尺寸 | `tests/attention-size-ui.mjs`：通用异常回执、新修订、审批／提问与固定角色尺寸 |
 | 流式口型 | `tests/model.test.ts` 验证文本进度，`test:ui` 验证停流收住和新文本恢复 |
-| 拖放与小窝 | `tests/npc-drag-ui.mjs`：真实指针轨迹、两侧边缘的抛掷、停稳松手、取消拖拽、旧路线取消和小窝锚点 |
-| 自主循环与互动存档 | `tests/npc-life.test.js`、`tests/npc-life-native.mjs`、`tests/companionship-ui.mjs`、`tests/companionship-native.mjs` |
 | 原生冷启动 | `tests/lifecycle-startup-native.mjs`：受控 unknown／locked 与实际系统状态分别检查 |
 | Electron 首次准备 | `tests/electron-startup.test.ts` 检查安装器、取消和并发启动。Windows 官方 Desktop 的拒绝、完整挂起、取消和真实窗口单独复测 |
 | Windows 置顶 | `tests/always-on-top.test.js`、`tests/windows-topmost-native.mjs`：平台策略、寿命清理与真实 Win32 TOPMOST 丢失／恢复 |
 
-原生 NPC 用例控制时钟、粗粒度输入和鼠标感知；身体移动及 arrived／interrupted 保持真实。受控循环通过与物理输入、自然体验分别报告。
-
 Windows 置顶回归由 CI 的隔离 Windows runner 串行运行 `node tests/windows-topmost-native.mjs`。它启动真实 Electron 窗口，用 Win32 读取 `WS_EX_TOPMOST`，主动清除标志后核对恢复和前台焦点保持，并检查隐藏／显示、最小化／还原与正常退出。失败也保留 `artifacts/windows-topmost-native.json`，绑定实际提交、构建与 Electron 版本。系统置顶丢失为受控注入，Windows 11 物理设备、独占全屏游戏或长期桌面体验分别验收。
 
-Windows 的 125% 缩放与任务栏回归可在已登录、解锁的隔离控制台运行 `node tests/windows-geometry-native.mjs`。先通过系统显示设置选择 125%；脚本核对 Electron 读取的真实 DPI，不强制 Chromium 比例。它通过 Windows Shell API 切换任务栏自动隐藏、核对实际工作区及 viewport，再注入过期边界检查重同步与角色保持，结束时恢复原任务栏状态。NPC 时钟和感知为受控输入；这项 VM 检查不代替物理多屏或用户体验验收。RDP 会话不允许更改显示缩放时，先在虚拟机控制台设置并验证实际比例。
+Windows 的 125% 缩放与任务栏回归可在已登录、解锁的隔离控制台运行 `node tests/windows-geometry-native.mjs`。先通过系统显示设置选择 125%；脚本核对 Electron 读取的真实 DPI，不强制 Chromium 比例。它通过 Windows Shell API 切换任务栏自动隐藏、核对实际工作区及 viewport，再注入过期边界检查重同步与角色保持，结束时恢复原任务栏状态。这项 VM 检查不代替物理多屏或用户体验验收。RDP 会话不允许更改显示缩放时，先在虚拟机控制台设置并验证实际比例。
 
 同一控制台运行 `node tests/windows-pointer-native.mjs` 可核对真实 125% 下的右键菜单及面板点击；在 100% 下用 `DSH_WINDOWS_EXPECT_SCALE=1` 明确对应预期比例。Windows 输入辅助线程先启用 Per-Monitor V2 DPI 感知，再使用 Electron 换算出的物理坐标移动并读回光标，避免 DPI-unaware 辅助进程的坐标虚拟化造成误判。此检查同时使用 OS 光标和 CDP 点击，不代替物理混合 DPI 实机验收。
 
-小窝回归支持录制隔离页面，不录桌面其他窗口或音频：
-
-```bash
-DSH_HOME_MARKER_VIDEO=/absolute/path/drag.webm \
-DSH_HOME_MARKER_TRACE=/absolute/path/drag.json \
-node --test --test-name-pattern="home marker" tests/npc-drag-ui.mjs
-```
-
-默认不录视频。断言同时检查按住、拖动及松手后的锚点，并覆盖大尺寸及两端小窝设置。
-
-## 键盘与生命周期
-
-`test:keyboard-native` 启动当前系统的真实辅助进程，检查固定枚举、停用和清理，报告写入 `artifacts/keyboard-activity-native.json`。macOS 与可用 X11 需取得 active／idle；不支持的会话保守 unknown。Linux CI 在隔离 Xvfb 中设置 `DSH_KEYBOARD_TEST_X11_INPUT=1`，用 XTest 验证键盘触发、仅鼠标不触发和恢复 idle；日常会话不使用这个注入开关。
+## 生命周期
 
 macOS 可在已解锁桌面运行普通沙箱探针：
 
@@ -79,7 +56,7 @@ DSH_LIFECYCLE_NATIVE_REAL=1 DSH_LIFECYCLE_EXPECT_STATE=unlocked \
 node tests/lifecycle-startup-native.mjs
 ```
 
-它要求真实初态已知、未挂起且键盘适配器 available。锁屏场景使用 `DSH_LIFECYCLE_EXPECT_STATE=locked`，在实际锁屏环境单独执行；探针不改变锁屏状态。物理键盘、跨应用、锁屏／休眠、远程会话与平台资源分别验证。
+它要求真实初态已知且未挂起。锁屏场景使用 `DSH_LIFECYCLE_EXPECT_STATE=locked`，在实际锁屏环境单独执行；探针不改变锁屏状态。锁屏／休眠、远程会话与平台资源分别验证。
 
 CI 的受控冷启动检查先启用 `DSH_LIFECYCLE_TRACE=1`，在退出消息、窗口关闭与进程退出边界记录阶段和资源类型，不记录路径、URL 或正文；随后关闭诊断入口再次检查，避免诊断代码的时序变化掩盖退出问题。两次均保留原有断言和退出期限，报告分别写入 `lifecycle-startup-traced.json` 和 `lifecycle-startup-native.json`。失败也写报告；原始断言与清理错误分别保留。普通沙箱实测不加载该诊断入口。
 
@@ -91,21 +68,9 @@ CI 额外用 `DSH_LIFECYCLE_LATE_DISPLAY=1` 在原生窗口关闭后强制派发
 
 ## 资源与诊断
 
-先按[使用指南](usage.md#自主陪伴)核对开关，再按[诊断契约](diagnostics-contract.md)解释时长、缺口和报告状态。独立采样器 `scripts/sample-companion.mjs` 使用本地诊断接口及 OS 指标，不操作窗口、不读取聊天正文、不启动模型。
+按[诊断契约](diagnostics-contract.md)解释时长、缺口和报告状态。独立采样器 `scripts/sample-companion.mjs` 使用本地诊断接口及 OS 指标，不操作窗口、不读取聊天正文、不启动模型。
 
-`scripts/measure-idle.mjs` 支持 `off`、`npc-day`、`npc-night` 的同机短时对照，使用固定随机种子与真实时间；`npc-controlled` 强制粗粒度 keyboard=idle，只用于区分输入阻塞。短测不能作为两小时或其他平台资源结论。
-
-受控 Linux 观察使用 `scripts/run-resource-observation.sh`；按脚本参数提供隔离 DSH runtime、冻结包、完整来源提交和尚不存在的输出目录：
-
-```bash
-bash scripts/run-resource-observation.sh \
-  --runtime /path/to/dsh-runtime \
-  --package /path/to/frozen-package.tgz \
-  --source-commit <包实际来源的完整提交> \
-  --output artifacts/resource-observation-unique
-```
-
-VM 需图形依赖、Xvfb、Openbox、Python 3、procps 及固定工具链。观察器核对包内采样脚本，使用独立 profile，设置 `roam=true`、`companionship=interactive`、`diagnostics=true`；开始时用 CDP 证明渲染并设置随机源，周期采样交给同一独立采样器。默认预热 20 秒、采样至少 7200 秒、每 5 秒一次，首末各 1800 秒时间加权 RSS 增量 ≤20 MiB；NPC 覆盖、邀请落盘、存档与队列边界另行检查。`--seconds 60 --window 20` 仅做短检。
+`scripts/measure-idle.mjs` 支持 `baseline` 与 `off` 的同机短时对照。短测不能作为两小时或其他平台资源结论。
 
 ## 运行时与隔离
 

@@ -34,7 +34,7 @@ for (const initialState of real ? ['system'] : ['locked', 'unknown', 'restore-lo
   });
   child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-4000); });
   try {
-    child.send({ type: 'init', baseline: true, options: { size: 150, companionship: 'quiet', roam: true, diagnostics: true, notifications: false }, snapshot: { mood: 'idle', active: false, sessionId: null, sessions: [], results: [] } });
+    child.send({ type: 'init', baseline: true, options: { size: 150, roam: true, diagnostics: true, notifications: false }, snapshot: { mood: 'idle', active: false, sessionId: null, sessions: [], results: [] } });
     let snapshot;
     for (let attempt = 0; attempt < 80; attempt++) {
       const [endpoint] = await listDiagnostics(join(root, 'registry'));
@@ -47,15 +47,8 @@ for (const initialState of real ? ['system'] : ['locked', 'unknown', 'restore-lo
     const state = snapshot.value.runtime;
     if (real && expectedRealState === 'unlocked') {
       assert.equal(state.screenLocked, false, 'A cold start on an unlocked desktop must initialize unlocked');
-      assert.equal(state.suspended, false, 'The ordinary sandbox must allow NPC activity on an unlocked desktop');
+      assert.equal(state.suspended, false, 'An unlocked desktop must not suspend the pet');
       assert.equal(state.lockStateKnown, true);
-      for (let attempt = 0; attempt < 30; attempt++) {
-        const [endpoint] = await listDiagnostics(join(root, 'registry'));
-        snapshot = await readDiagnostics(endpoint);
-        if (snapshot.value.renderer?.npc?.keyboardStatus === 'available') break;
-        await new Promise(r => setTimeout(r, 100));
-      }
-      assert.equal(snapshot.value.renderer?.npc?.keyboardStatus, 'available', 'Unblocked lifecycle must start the real keyboard adapter');
     } else if (initialState === 'locked' || initialState === 'restore-locked' || real) {
       assert.equal(state.screenLocked, true, 'A cold start on a locked desktop must initialize locked');
       assert.equal(state.suspended, true); assert.equal(state.lockStateKnown, true);
@@ -65,7 +58,7 @@ for (const initialState of real ? ['system'] : ['locked', 'unknown', 'restore-lo
       assert.equal(typeof state.lockStateKnown, 'boolean');
       if (!state.lockStateKnown || state.screenLocked) assert.equal(state.suspended, true);
     }
-    records.push({ platform: process.platform, build: snapshot.build, controlledInitialState: real ? null : initialState, expectedRealState: real ? expectedRealState : null, normalSandbox: real, runtime: state, npc: snapshot.value.renderer?.npc });
+    records.push({ platform: process.platform, build: snapshot.build, controlledInitialState: real ? null : initialState, expectedRealState: real ? expectedRealState : null, normalSandbox: real, runtime: state });
   } catch (error) { originalError = error; }
   finally {
     const began = performance.now(); let forced = false, exitedAt, sample, sampleFile, sampleError;

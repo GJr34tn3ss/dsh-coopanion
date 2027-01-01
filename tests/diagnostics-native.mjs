@@ -17,7 +17,7 @@ try {
     env: { ...process.env, DSH_PET_TEST_DATA_DIR: join(root, 'pet'), DSH_PET_TEST_DIAGNOSTICS_DIR: registry, DSH_PET_TEST_NO_SANDBOX: '1', DSH_PET_TEST_DEBUG_PORT: '0' } });
   const page = await app.firstWindow(); await page.waitForSelector('#pet[data-mode]');
   const send = value => app.evaluate((_, value) => process.emit('message', value), value);
-  const options = { size: 180, roam: true, companionship: 'interactive', locale: 'zh', diagnostics: false, notifications: true };
+  const options = { size: 180, roam: true, locale: 'zh', diagnostics: false, notifications: true };
   const snapshot = { mood: 'idle', active: false, sessionId: 'diag-session', sessions: [{ id: 'diag-session', mood: 'idle', active: false, chatAvailable: true }], results: [] };
   await send({ type: 'init', baseline: true, options, snapshot }); await page.waitForSelector('#pet[data-host-ready=true]');
   assert.deepEqual(await listDiagnostics(registry), []);
@@ -30,7 +30,7 @@ try {
   assert.ok(endpoint);
   const first = await readDiagnostics(endpoint);
   assert.ok(first.value.renderer); assert.equal(first.version, require('../package.json').version);
-  assert.equal(first.value.renderer.queues.carePending, 0);
+  assert.equal(first.value.renderer.queues.pendingInteractions, 0);
   assert.ok(!JSON.stringify(first).includes('diagnostic private draft'));
   assert.deepEqual(await page.locator('#message').evaluate(n => [n.value, n.selectionStart, n.selectionEnd]), ['diagnostic private draft', 2, 8]);
   assert.deepEqual(first.value.runtime.lifecycle, { locks: 0, unlocks: 0, suspends: 0, resumes: 0 });
@@ -67,9 +67,6 @@ try {
     assert.match(collectorLog, /OS process sampling currently supports Linux\/macOS/);
     assert.ok(!(await (await import('node:fs/promises')).readdir(root)).includes('passive-sampler'), 'Unsupported OS must not create a misleading sample report');
   }
-  const before = first.value.store.revision;
-  for (let i = 0; i < 5; i++) await readDiagnostics(endpoint);
-  assert.equal((await readDiagnostics(endpoint)).value.store.revision, before);
   const frame = page.frames().find(f => f !== page.mainFrame());
   assert.equal(await frame.evaluate(() => typeof window.dshPetBridge), 'undefined');
   await send({ type: 'configure', options });
@@ -77,6 +74,6 @@ try {
   assert.deepEqual(await listDiagnostics(registry), []);
   assert.deepEqual(await page.locator('#message').evaluate(n => [n.value, n.selectionStart, n.selectionEnd]), ['diagnostic private draft', 2, 8]);
   await mkdir('artifacts', { recursive: true });
-  await writeFile('artifacts/diagnostics-native.json', JSON.stringify({ version: first.version, build: first.build, defaultOff: true, controlledLifecycleCounters: true, lifecycleClearsOnDisable: true, hotTogglePreservesDraft: true, readOnlyStoreRevision: true, tokenAndDraftOmitted: true, sandboxIsolated: true, interfaceWithdrawn: true, standaloneSampler: { supported: resourceCollectorSupported, samples: collectorSummary?.samples ?? 0, textAndTokenOmitted: resourceCollectorSupported, fullTwoHourObservation: false } }, null, 2) + '\n');
+  await writeFile('artifacts/diagnostics-native.json', JSON.stringify({ version: first.version, build: first.build, defaultOff: true, controlledLifecycleCounters: true, lifecycleClearsOnDisable: true, hotTogglePreservesDraft: true, tokenAndDraftOmitted: true, sandboxIsolated: true, interfaceWithdrawn: true, standaloneSampler: { supported: resourceCollectorSupported, samples: collectorSummary?.samples ?? 0, textAndTokenOmitted: resourceCollectorSupported, fullTwoHourObservation: false } }, null, 2) + '\n');
   console.log('Native diagnostics: default off, authenticated read, no draft text, hot toggle, read-only archive and sandbox isolation passed.');
 } finally { await app?.close(); await rm(root, { recursive: true, force: true }); }

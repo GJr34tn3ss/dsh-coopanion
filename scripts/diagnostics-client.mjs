@@ -41,24 +41,15 @@ const pickCounts = (value, keys) => Object.fromEntries(keys.map(key => [key, cou
 export function sanitizeSnapshot(raw, endpoint) {
   if (raw.schema !== 1 || raw.instance !== endpoint.instance || raw.session !== endpoint.session || raw.pid !== endpoint.pid || raw.version !== endpoint.version || raw.startedAt !== endpoint.startedAt || !Number.isFinite(Date.parse(raw.measuredAt))) throw new Error('Diagnostic identity mismatch');
   const data = raw.value, renderer = data?.renderer;
-  if (!data?.runtime || typeof data.runtime.visible !== 'boolean' || typeof data.runtime.suspended !== 'boolean' || !data.store) throw new Error('Invalid diagnostic state');
+  if (!data?.runtime || typeof data.runtime.visible !== 'boolean' || typeof data.runtime.suspended !== 'boolean') throw new Error('Invalid diagnostic state');
   let cleanRenderer = null;
   if (renderer !== null) {
-    if (!['off', 'quiet', 'interactive'].includes(renderer?.mode) || !['idle', 'observe', 'play', 'rest', 'greeting'].includes(renderer.activity) ||
-        !['none', 'pending', 'shown'].includes(renderer.invitation) || typeof renderer.mood !== 'string' || !/^[a-z-]{1,24}$/.test(renderer.mood) || typeof renderer.hidden !== 'boolean' || typeof renderer.careUnavailable !== 'boolean' ||
+    if (typeof renderer?.mood !== 'string' || !/^[a-z-]{1,24}$/.test(renderer.mood) || typeof renderer.hidden !== 'boolean' ||
         !Number.isInteger(renderer.hour) || renderer.hour < 0 || renderer.hour > 23) throw new Error('Invalid renderer diagnostics');
-    cleanRenderer = { mode: renderer.mode, activity: renderer.activity, invitation: renderer.invitation, mood: renderer.mood, careUnavailable: renderer.careUnavailable, hidden: renderer.hidden, hour: renderer.hour,
-      queues: pickCounts(renderer.queues, ['carePending', 'pendingInteractions', 'composerSessions', 'chatTimers', 'snoozing', 'shownResults', 'acknowledgedResults']),
-      counts: { routines: pickCounts(renderer.counts?.routines, ['observe', 'play', 'rest', 'greeting']), ...pickCounts(renderer.counts, ['invitationsShown', 'invitationsExpired', 'invitationsAccepted', 'invitationsLater', 'invitationsQuiet']) },
+    cleanRenderer = { mood: renderer.mood, hidden: renderer.hidden, hour: renderer.hour,
+      queues: pickCounts(renderer.queues, ['pendingInteractions', 'composerSessions', 'chatTimers', 'snoozing', 'shownResults', 'acknowledgedResults']),
       heapBytes: count(renderer.heapBytes), nodes: count(renderer.nodes),
     };
-  }
-  if (cleanRenderer && renderer.npc) {
-    const n = renderer.npc;
-    if (!['home', 'prepare', 'outbound', 'observe', 'return', 'yield', 'resume'].includes(n.phase) || !['none', 'disabled', 'input', 'unknown', 'pointer', 'work', 'user', 'lifecycle', 'geometry', 'capability'].includes(n.reason) || !['active', 'idle', 'unknown'].includes(n.keyboard) || typeof n.targetValid !== 'boolean' || typeof n.compact !== 'boolean') throw new Error('Invalid NPC diagnostics');
-    if (n.keyboardBackend !== undefined && !['macos', 'windows', 'x11', 'none'].includes(n.keyboardBackend)) throw new Error('Invalid keyboard backend');
-    if (n.keyboardStatus !== undefined && !['disabled', 'starting', 'available', 'unsupported-platform', 'unsupported-session', 'missing-dependency', 'failed', 'stale', 'unavailable', 'protocol-error'].includes(n.keyboardStatus)) throw new Error('Invalid keyboard status');
-    cleanRenderer.npc = { phase: n.phase, reason: n.reason, keyboard: n.keyboard, targetValid: n.targetValid, compact: n.compact, ...(n.keyboardBackend === undefined ? {} : { keyboardBackend: n.keyboardBackend }), ...(n.keyboardStatus === undefined ? {} : { keyboardStatus: n.keyboardStatus }) };
   }
   const runtime = { visible: data.runtime.visible, suspended: data.runtime.suspended, generation: count(data.runtime.generation) };
   for (const key of ['screenLocked', 'systemAsleep', 'lockStateKnown']) {
@@ -72,9 +63,7 @@ export function sanitizeSnapshot(raw, endpoint) {
   if (!/^[a-f0-9]{64}$/.test(productDigest) || !(raw.build.commit === null || /^[a-f0-9]{40}$/.test(raw.build.commit)) || ![true, false, null].includes(raw.build.dirty)) throw new Error('Invalid build identity');
   return { schema: 1, instance: raw.instance, session: raw.session, pid: raw.pid, startedAt: raw.startedAt, measuredAt: raw.measuredAt, version: raw.version,
     build: { schema: 1, commit: raw.build.commit, dirty: raw.build.dirty, productDigest },
-    value: { runtime,
-      store: { initialized: data.store.initialized === true, writable: data.store.writable === true, failed: data.store.failed === true,
-        ...pickCounts(data.store, ['bytes', 'revision', 'recentCount', 'characterCount', 'invitations', 'pending']) }, renderer: cleanRenderer },
+    value: { runtime, renderer: cleanRenderer },
   };
 }
 export function readDiagnostics(endpoint, timeoutMs = 3000) {

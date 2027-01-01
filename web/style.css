@@ -227,15 +227,3 @@ h1 { font-size: clamp(32px, 4vw, 54px); font-weight: 500; line-height: 1.4; lett
 
 /* Preserve explicit reader pixel offsets when a new work area rewraps text. */
 .reader-text, .inbox-list { overflow-anchor: none; }
-
-.companion-controls { font-size: calc(12px * var(--text-scale)); padding: 12px 18px; border-bottom: 1px solid var(--line, #ddd); }
-.companion-controls label { display: inline-block; margin-right: 10px; font-weight: 700; }
-.companion-controls select { max-width: 100%; font: inherit; border-radius: 8px; padding: 5px; }
-.companion-controls p { margin: 8px 0; font-size: .86em; }
-.companion-controls button { padding: 6px 10px; border-radius: 9px; font: inherit; }
-.companion-invitation { max-width: min(360px, calc(100vw - 24px)); }
-.companion-invitation .reply-actions { flex-wrap: wrap; }
-
-.companion-invitation, .companion-feedback { font-size: calc(13px * var(--text-scale)); }
-
-#npc-home { position: fixed; bottom: 14px; height: 5px; transform: translateX(-50%); border-radius: 50%; background: #91b2be55; border-bottom: 1px solid #7095a877; pointer-events: none; z-index: 0; }

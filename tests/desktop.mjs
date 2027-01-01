@@ -319,8 +319,6 @@ try {
   await bridge.dispose();
   if (browser) { await browser.close(); browser = undefined; }
   await import('./multi-display-native.mjs');
-  await import('./companionship-native.mjs');
-  await import('./npc-life-native.mjs');
   await import('./diagnostics-native.mjs');
   await import('./lifecycle-startup-native.mjs');
   console.log('Native recovery passed: hidden and visible crashes, full Host state, no replay, stop and unload during backoff.');

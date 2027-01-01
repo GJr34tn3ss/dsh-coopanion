@@ -16,11 +16,11 @@ git tag v<实际版本> <发布提交>
 git push origin v<实际版本>
 ```
 
-首次推送稳定标签会自动派发 **main 上的 `release.yml`（`mode=publish`）**，完整 CI 通过后进入发布。也可在 Actions → Release → Run workflow 选择 main，输入已有标签；默认 `mode=verify` 仅验证，选择 `publish` 才发布。发布授权应覆盖合并、标签及随后执行的 npm／GitHub Release 发布。
+首次推送稳定标签只会派发 main 上的 `release.yml`（`mode=verify`）。验证通过后，下载该次运行的 `desktop-pet` 附件并验收其中的版本包。发布时在 main 手动派发同一工作流，选择 `mode=publish`，填写标签、验证运行 ID（`verified-run`）和已验收版本包的 SHA-256（`verified-sha256`）。发布任务取回该次验证的原包，不重新打包。
 
 ## 自动检查与同包分发
 
-CI 在 Linux、macOS、Windows 上运行元数据、类型、单元、浏览器、键盘辅助进程及真实 Electron 窗口检查；宿主安装矩阵由 `.github/workflows/ci.yml` 的 `matrix.dsh` 指定，当前仅测 `0.4.0-rc.2`，三平台共三组。插件本身不限制 DSH 版本；CI 版本只用于回归覆盖。实际配置以 `.github/workflows/ci.yml` 为准。Linux 窗口检查由 Xvfb + Openbox 提供隔离显示，原生桌面步骤保留进程日志并设置六分钟上限。
+CI 在 Linux、macOS、Windows 上运行元数据、类型、单元、浏览器及真实 Electron 窗口检查；宿主安装矩阵由 `.github/workflows/ci.yml` 的 `matrix.dsh` 指定，当前仅测 `0.4.0-rc.2`，三平台共三组。插件本身不限制 DSH 版本；CI 版本只用于回归覆盖。实际配置以 `.github/workflows/ci.yml` 为准。Linux 窗口检查由 Xvfb + Openbox 提供隔离显示，原生桌面步骤保留进程日志并设置六分钟上限。
 
 发布验证标签是 `origin/main` 的祖先、包与 shrinkwrap 版本一致且当前发布说明存在，然后检出不可变提交并重新执行完整 CI。PR 或 main 的先前测试结果不能代替标签上的发布检查。
 
@@ -28,7 +28,7 @@ Linux 构建并打包一次，成为规范产物。`npm pack` 产生的 `takboo-
 
 `verification.json` 绑定完整源码提交、版本、SHA-256 与 npm SHA-512 integrity；`dist/build-info.json` 记录产品输入摘要。生成正式报告要求干净、已提交的 checkout。构建摘要不代替完整 `.tgz` 的身份。
 
-发布顺序为 **完整 CI → npm → GitHub Release**。npm job 使用 Trusted Publisher OIDC；Release job 独立拥有内容写权限。发布前再次核对标签没有移动。fork、其他分支、移动／删除标签和预发布标签不进入稳定版自动发布路径。
+发布顺序为 **完整 CI → 人工验收并派发发布 → npm → GitHub Release**。npm job 使用 Trusted Publisher OIDC；Release job 独立拥有内容写权限。发布前再次核对标签没有移动。fork、其他分支、移动／删除标签和预发布标签不触发稳定版自动验证。
 
 Release 附件包括：
 
